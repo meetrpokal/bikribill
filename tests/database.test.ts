@@ -1,0 +1,629 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { Client } from 'pg';
+import { describe, expect, it } from 'vitest';
+import { calculateInvoiceTotals } from '@/lib/money';
+import { FEATURED_SAMPLE_INVOICE } from '@/lib/sample-data';
+
+function loadDbUrl(): string | null {
+  if (process.env.SUPABASE_DB_URL) return process.env.SUPABASE_DB_URL;
+  const envPath = path.resolve(process.cwd(), '.env.local');
+  if (!fs.existsSync(envPath)) return null;
+  const raw = fs.readFileSync(envPath, 'utf8');
+  for (const line of raw.split(/\r?\n/)) {
+    const match = line.match(/^\s*SUPABASE_DB_URL\s*=\s*(.*)\s*$/);
+    if (match && match[1]) return match[1].trim();
+  }
+  return null;
+}
+
+const DB_URL = loadDbUrl();
+
+function createClient(): Client {
+  if (!DB_URL) {
+    throw new Error('SUPABASE_DB_URL is not configured in .env.local');
+  }
+  return new Client({
+    connectionString: DB_URL,
+    ssl: { rejectUnauthorized: false },
+    connectionTimeoutMillis: 15000,
+  });
+}
+
+async function withRollback<T>(fn: (client: Client) => Promise<T>): Promise<T> {
+  const client = createClient();
+  await client.connect();
+  try {
+    await client.query('BEGIN');
+    return await fn(client);
+  } finally {
+    await client.query('ROLLBACK').catch(() => {});
+    await client.end().catch(() => {});
+  }
+}
+
+async function asUser(client: Client, userId: string): Promise<void> {
+  await client.query(`SELECT set_config('request.jwt.claim.sub', $1, true)`, [userId]);
+  await client.query(`SELECT set_config('request.jwt.claim.role', 'authenticated', true)`);
+  await client.query(
+    `SELECT set_config('request.jwt.claims', $1, true)`,
+    [JSON.stringify({ sub: userId, role: 'authenticated' })]
+  );
+  await client.query('SET LOCAL ROLE authenticated');
+}
+
+async function asAnon(client: Client): Promise<void> {
+  await client.query(`SELECT set_config('request.jwt.claim.sub', '', true)`);
+  await client.query(`SELECT set_config('request.jwt.claim.role', 'anon', true)`);
+  await client.query(
+    `SELECT set_config('request.jwt.claims', $1, true)`,
+    [JSON.stringify({ role: 'anon' })]
+  );
+  await client.query('SET LOCAL ROLE anon');
+}
+
+async function asAdmin(client: Client): Promise<void> {
+  await client.query('RESET ROLE');
+}
+
+async function seedAuthUser(client: Client, label: string): Promise<string> {
+  const id = randomUUID();
+  const email = `${label}-${id.slice(0, 8)}@test.bikribill.local`;
+  await client.query(
+    `INSERT INTO auth.users (id, instance_id, aud, role, email, created_at, updated_at)
+     VALUES ($1, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', $2, now(), now())`,
+    [id, email]
+  );
+  return id;
+}
+
+interface SeededBusiness {
+  businessId: string;
+  gstRegId: string;
+  seriesId: string;
+  accountId: string;
+  productId: string;
+  variantId: string;
+  locationId: string;
+  customerId: string;
+  orderId: string;
+  orderItemId: string;
+  invoiceId: string;
+  settlementId: string;
+  bankAccountId: string;
+}
+
+async function seedBusinessCore(
+  client: Client,
+  ownerId: string,
+  tag: string
+): Promise<SeededBusiness> {
+  const bizRes = await client.query<{ id: string }>(
+    `INSERT INTO public.businesses (name, default_state_code, created_by)
+     VALUES ($1, '24', $2) RETURNING id`,
+    [`Biz ${tag}`, ownerId]
+  );
+  const businessId = bizRes.rows[0]!.id;
+
+  await client.query(
+    `INSERT INTO public.business_members (business_id, user_id, role, status)
+     VALUES ($1, $2, 'owner', 'active')`,
+    [businessId, ownerId]
+  );
+
+  const gstRes = await client.query<{ id: string }>(
+    `INSERT INTO public.gst_registrations (business_id, gstin, legal_name, state_code, city, pincode, is_default)
+     VALUES ($1, '24ABCDE1234F1Z5', $2, '24', 'Ahmedabad', '380001', true) RETURNING id`,
+    [businessId, `Legal ${tag}`]
+  );
+  const gstRegId = gstRes.rows[0]!.id;
+
+  const seriesRes = await client.query<{ id: string }>(
+    `INSERT INTO public.invoice_series (business_id, gst_registration_id, financial_year, prefix, separator, next_number, padding)
+     VALUES ($1, $2, '26-27', 'BB', '/', 1, 4) RETURNING id`,
+    [businessId, gstRegId]
+  );
+  const seriesId = seriesRes.rows[0]!.id;
+
+  const accRes = await client.query<{ id: string }>(
+    `INSERT INTO public.selling_accounts (business_id, platform_code, account_name, gst_registration_id)
+     VALUES ($1, 'amazon', $2, $3) RETURNING id`,
+    [businessId, `AMZ-${tag}`, gstRegId]
+  );
+  const accountId = accRes.rows[0]!.id;
+
+  const taxRes = await client.query<{ id: string }>(
+    `SELECT id FROM public.tax_rates WHERE rate_bps = 1800 AND effective_to IS NULL LIMIT 1`
+  );
+  const taxRateId = taxRes.rows[0]!.id;
+
+  const prodRes = await client.query<{ id: string }>(
+    `INSERT INTO public.products (business_id, name, hsn_code, tax_rate_id)
+     VALUES ($1, $2, '7323', $3) RETURNING id`,
+    [businessId, `Tumbler ${tag}`, taxRateId]
+  );
+  const productId = prodRes.rows[0]!.id;
+
+  const varRes = await client.query<{ id: string }>(
+    `INSERT INTO public.product_variants (business_id, product_id, sku, purchase_price_paise, selling_price_paise)
+     VALUES ($1, $2, $3, 25000, 49900) RETURNING id`,
+    [businessId, productId, `SKU-${tag}`]
+  );
+  const variantId = varRes.rows[0]!.id;
+
+  const locRes = await client.query<{ id: string }>(
+    `INSERT INTO public.stock_locations (business_id, name, location_type, state_code)
+     VALUES ($1, $2, 'godown', '24') RETURNING id`,
+    [businessId, `Godown ${tag}`]
+  );
+  const locationId = locRes.rows[0]!.id;
+
+  const custRes = await client.query<{ id: string }>(
+    `INSERT INTO public.customers (business_id, name, state_code, pincode, customer_type)
+     VALUES ($1, $2, '27', '411045', 'marketplace') RETURNING id`,
+    [businessId, `Buyer ${tag}`]
+  );
+  const customerId = custRes.rows[0]!.id;
+
+  const orderRes = await client.query<{ id: string }>(
+    `INSERT INTO public.orders (business_id, selling_account_id, platform_code, customer_id, platform_order_id, order_date, status, payment_mode)
+     VALUES ($1, $2, 'amazon', $3, $4, '2026-12-28', 'shipped', 'prepaid') RETURNING id`,
+    [businessId, accountId, customerId, `ORD-${tag}`]
+  );
+  const orderId = orderRes.rows[0]!.id;
+
+  const oiRes = await client.query<{ id: string }>(
+    `INSERT INTO public.order_items (business_id, order_id, platform_order_item_id, variant_id, item_name, quantity, unit_price_paise, total_paise)
+     VALUES ($1, $2, $3, $4, $5, 1, 49900, 49900) RETURNING id`,
+    [businessId, orderId, `ITEM-${tag}`, variantId, `Tumbler ${tag}`]
+  );
+  const orderItemId = oiRes.rows[0]!.id;
+
+  const invRes = await client.query<{ id: string }>(
+    `INSERT INTO public.invoices (
+       business_id, order_id, selling_account_id, gst_registration_id, invoice_series_id, customer_id,
+       source, status, invoice_number, financial_year, invoice_date, place_of_supply_state_code,
+       taxable_paise, igst_paise, total_paise
+     ) VALUES ($1, $2, $3, $4, $5, $6, 'bikribill', 'draft', $7, '26-27', '2026-12-28', '27', 49900, 8982, 58882)
+     RETURNING id`,
+    [businessId, orderId, accountId, gstRegId, seriesId, customerId, `BB/26-27/${tag}`]
+  );
+  const invoiceId = invRes.rows[0]!.id;
+
+  const setRes = await client.query<{ id: string }>(
+    `INSERT INTO public.settlements (
+       business_id, selling_account_id, platform_code, settlement_ref, period_start, period_end,
+       gross_sales_paise, returns_paise, tcs_paise, net_payout_paise
+     ) VALUES ($1, $2, 'amazon', $3, '2026-12-01', '2026-12-15', 10000000, 1000000, 45000, 8955000)
+     RETURNING id`,
+    [businessId, accountId, `SET-${tag}`]
+  );
+  const settlementId = setRes.rows[0]!.id;
+
+  const bankRes = await client.query<{ id: string }>(
+    `INSERT INTO public.bank_accounts (business_id, account_name, bank_name, account_type)
+     VALUES ($1, $2, 'SBI', 'bank') RETURNING id`,
+    [businessId, `Main Bank ${tag}`]
+  );
+  const bankAccountId = bankRes.rows[0]!.id;
+
+  return {
+    businessId,
+    gstRegId,
+    seriesId,
+    accountId,
+    productId,
+    variantId,
+    locationId,
+    customerId,
+    orderId,
+    orderItemId,
+    invoiceId,
+    settlementId,
+    bankAccountId,
+  };
+}
+
+describe.skipIf(!DB_URL)('Step 2: Supabase database, RLS, and business rules', { timeout: 30000 }, () => {
+  it('1. isolates User A from reading, adding, editing or deleting User B data', async () => {
+    await withRollback(async (client) => {
+      const userA = await seedAuthUser(client, 'usera');
+      const userB = await seedAuthUser(client, 'userb');
+      await seedBusinessCore(client, userA, '0001');
+      const bizB = await seedBusinessCore(client, userB, '0002');
+
+      await asUser(client, userA);
+
+      // Cannot read User B business records
+      const bProducts = await client.query('SELECT id FROM public.products WHERE business_id = $1', [bizB.businessId]);
+      const bCustomers = await client.query('SELECT id FROM public.customers WHERE business_id = $1', [bizB.businessId]);
+      const bInvoices = await client.query('SELECT id FROM public.invoices WHERE business_id = $1', [bizB.businessId]);
+      const bSettlements = await client.query('SELECT id FROM public.settlements WHERE business_id = $1', [bizB.businessId]);
+      const bBanks = await client.query('SELECT id FROM public.bank_accounts WHERE business_id = $1', [bizB.businessId]);
+      const bAudit = await client.query('SELECT id FROM public.audit_logs WHERE business_id = $1', [bizB.businessId]);
+      expect(bProducts.rowCount).toBe(0);
+      expect(bCustomers.rowCount).toBe(0);
+      expect(bInvoices.rowCount).toBe(0);
+      expect(bSettlements.rowCount).toBe(0);
+      expect(bBanks.rowCount).toBe(0);
+      expect(bAudit.rowCount).toBe(0);
+
+      // Cannot insert into User B's business (use savepoint so subsequent checks run cleanly)
+      await client.query('SAVEPOINT sp_ins');
+      await expect(
+        client.query(`INSERT INTO public.products (business_id, name) VALUES ($1, 'Hack')`, [bizB.businessId])
+      ).rejects.toThrow();
+      await client.query('ROLLBACK TO SAVEPOINT sp_ins');
+
+      // Cannot update or delete User B's product
+      const upd = await client.query(
+        `UPDATE public.products SET name = 'Hijack' WHERE id = $1`,
+        [bizB.productId]
+      );
+      expect(upd.rowCount).toBe(0);
+
+      const del = await client.query(`DELETE FROM public.products WHERE id = $1`, [bizB.productId]);
+      expect(del.rowCount).toBe(0);
+    });
+  });
+
+  it('2. denies all data access to anonymous visitors', async () => {
+    await withRollback(async (client) => {
+      const owner = await seedAuthUser(client, 'anonchk');
+      await seedBusinessCore(client, owner, '0003');
+
+      await asAnon(client);
+
+      for (const tbl of ['states', 'platforms', 'tax_rates', 'tcs_rates', 'businesses', 'products', 'invoices', 'settlements', 'bank_accounts', 'audit_logs']) {
+        await expect(client.query(`SELECT * FROM public.${tbl} LIMIT 1`)).rejects.toThrow();
+      }
+    });
+  });
+
+  it('3. blocks staff from settlements, bank accounts, and self-role escalation', async () => {
+    await withRollback(async (client) => {
+      const owner = await seedAuthUser(client, 'owner');
+      const staff = await seedAuthUser(client, 'staff');
+      const biz = await seedBusinessCore(client, owner, '0004');
+
+      await client.query(
+        `INSERT INTO public.business_members (business_id, user_id, role, status)
+         VALUES ($1, $2, 'staff', 'active')`,
+        [biz.businessId, staff]
+      );
+
+      await asUser(client, staff);
+
+      // Staff can read products/invoices in their business
+      const prod = await client.query('SELECT id FROM public.products WHERE business_id = $1', [biz.businessId]);
+      expect(prod.rowCount).toBe(1);
+
+      // Staff CANNOT see settlements, bank accounts, expenses, or audit_logs
+      const settlements = await client.query('SELECT id FROM public.settlements WHERE business_id = $1', [biz.businessId]);
+      const banks = await client.query('SELECT id FROM public.bank_accounts WHERE business_id = $1', [biz.businessId]);
+      const audit = await client.query('SELECT id FROM public.audit_logs WHERE business_id = $1', [biz.businessId]);
+      expect(settlements.rowCount).toBe(0);
+      expect(banks.rowCount).toBe(0);
+      expect(audit.rowCount).toBe(0);
+
+      // Staff can only see their own membership row, not the owner's
+      const members = await client.query('SELECT user_id, role FROM public.business_members WHERE business_id = $1', [biz.businessId]);
+      expect(members.rowCount).toBe(1);
+      expect(members.rows[0]?.user_id).toBe(staff);
+
+      // Staff cannot escalate their own role (RLS filters UPDATE to 0 rows; role stays 'staff')
+      const esc = await client.query(
+        `UPDATE public.business_members SET role = 'owner' WHERE business_id = $1 AND user_id = $2`,
+        [biz.businessId, staff]
+      );
+      expect(esc.rowCount).toBe(0);
+
+      const stillStaff = await client.query<{ role: string }>(
+        `SELECT role FROM public.business_members WHERE business_id = $1 AND user_id = $2`,
+        [biz.businessId, staff]
+      );
+      expect(stillStaff.rows[0]?.role).toBe('staff');
+    });
+  });
+
+  it('4. blocks cross-business foreign keys for product, customer, and invoice', async () => {
+    await withRollback(async (client) => {
+      const userA = await seedAuthUser(client, 'fka');
+      const userB = await seedAuthUser(client, 'fkb');
+      const bizA = await seedBusinessCore(client, userA, '0005');
+      const bizB = await seedBusinessCore(client, userB, '0006');
+
+      // Cross-business product_id on product_variants
+      await client.query('SAVEPOINT sp1');
+      await expect(
+        client.query(
+          `INSERT INTO public.product_variants (business_id, product_id, sku) VALUES ($1, $2, 'BAD-SKU')`,
+          [bizA.businessId, bizB.productId]
+        )
+      ).rejects.toThrow(/foreign key/i);
+      await client.query('ROLLBACK TO SAVEPOINT sp1');
+
+      // Cross-business customer_id on orders
+      await client.query('SAVEPOINT sp2');
+      await expect(
+        client.query(
+          `INSERT INTO public.orders (business_id, platform_code, customer_id, platform_order_id, order_date)
+           VALUES ($1, 'direct', $2, 'CROSS-ORD-1', '2026-12-28')`,
+          [bizA.businessId, bizB.customerId]
+        )
+      ).rejects.toThrow(/foreign key/i);
+      await client.query('ROLLBACK TO SAVEPOINT sp2');
+
+      // Cross-business invoice_id on invoice_items
+      await client.query('SAVEPOINT sp3');
+      await expect(
+        client.query(
+          `INSERT INTO public.invoice_items (
+             business_id, invoice_id, product_name, tax_rate_bps, quantity, unit_price_paise, taxable_paise, line_total_paise
+           ) VALUES ($1, $2, 'Cross Item', 1800, 1, 10000, 10000, 11800)`,
+          [bizA.businessId, bizB.invoiceId]
+        )
+      ).rejects.toThrow(/foreign key/i);
+      await client.query('ROLLBACK TO SAVEPOINT sp3');
+    });
+  });
+
+  it('5. issues distinct invoice numbers under two concurrent connections', async () => {
+    const setupClient = createClient();
+    const c1 = createClient();
+    const c2 = createClient();
+    let ownerId: string | null = null;
+    let businessId: string | null = null;
+
+    await setupClient.connect();
+    await c1.connect();
+    await c2.connect();
+
+    try {
+      ownerId = await seedAuthUser(setupClient, 'conc');
+      const biz = await seedBusinessCore(setupClient, ownerId, '0007');
+      businessId = biz.businessId;
+
+      await Promise.all([
+        (async () => {
+          await c1.query('BEGIN');
+          await asUser(c1, ownerId!);
+          const r1 = await c1.query<{ num: string }>(
+            'SELECT public.next_invoice_number($1) AS num',
+            [biz.seriesId]
+          );
+          await c1.query('COMMIT');
+          return r1.rows[0]!.num;
+        })(),
+        (async () => {
+          await c2.query('BEGIN');
+          await asUser(c2, ownerId!);
+          const r2 = await c2.query<{ num: string }>(
+            'SELECT public.next_invoice_number($1) AS num',
+            [biz.seriesId]
+          );
+          await c2.query('COMMIT');
+          return r2.rows[0]!.num;
+        })(),
+      ]).then(([n1, n2]) => {
+        expect(n1).not.toBe(n2);
+        expect(n1.length).toBeLessThanOrEqual(16);
+        expect(n2.length).toBeLessThanOrEqual(16);
+        expect([n1, n2].sort()).toEqual(['BB/26-27/0001', 'BB/26-27/0002']);
+      });
+    } finally {
+      await c1.end().catch(() => {});
+      await c2.end().catch(() => {});
+      if (businessId) {
+        await asAdmin(setupClient);
+        await setupClient.query('DELETE FROM public.businesses WHERE id = $1', [businessId]).catch(() => {});
+        await setupClient.query('DELETE FROM public.audit_logs WHERE business_id = $1', [businessId]).catch(() => {});
+      }
+      if (ownerId) {
+        await setupClient.query('DELETE FROM auth.users WHERE id = $1', [ownerId]).catch(() => {});
+      }
+      await setupClient.end().catch(() => {});
+    }
+  });
+
+  it('6. prevents editing or deleting a final invoice', async () => {
+    await withRollback(async (client) => {
+      const owner = await seedAuthUser(client, 'invlock');
+      const biz = await seedBusinessCore(client, owner, '0008');
+
+      await client.query(`UPDATE public.invoices SET status = 'final' WHERE id = $1`, [biz.invoiceId]);
+
+      await client.query('SAVEPOINT sp_upd');
+      await expect(
+        client.query(`UPDATE public.invoices SET total_paise = 99999 WHERE id = $1`, [biz.invoiceId])
+      ).rejects.toThrow(/final invoices cannot be edited/i);
+      await client.query('ROLLBACK TO SAVEPOINT sp_upd');
+
+      await client.query('SAVEPOINT sp_del');
+      await expect(
+        client.query(`DELETE FROM public.invoices WHERE id = $1`, [biz.invoiceId])
+      ).rejects.toThrow(/cannot be deleted/i);
+      await client.query('ROLLBACK TO SAVEPOINT sp_del');
+    });
+  });
+
+  it('7. blocks duplicate imported sale rows while still keeping returns for the same order', async () => {
+    await withRollback(async (client) => {
+      const owner = await seedAuthUser(client, 'imp');
+      const biz = await seedBusinessCore(client, owner, '0009');
+
+      const batchRes = await client.query<{ id: string }>(
+        `INSERT INTO public.import_batches (business_id, platform_code, selling_account_id, report_type, file_name, file_hash, status)
+         VALUES ($1, 'amazon', $2, 'sales', 'mtr_dec.csv', 'abcdef0123456789abcdef0123456789', 'processing')
+         RETURNING id`,
+        [biz.businessId, biz.accountId]
+      );
+      const batchId = batchRes.rows[0]!.id;
+
+      // First sale row imports cleanly
+      await client.query(
+        `INSERT INTO public.import_rows (
+           business_id, import_batch_id, row_number, raw_data, selling_account_id,
+           platform_order_item_id, document_number, transaction_type, status
+         ) VALUES ($1, $2, 1, '{"type":"sale"}'::jsonb, $3, 'OI-100', 'AMZ-INV-100', 'sale', 'imported')`,
+        [biz.businessId, batchId, biz.accountId]
+      );
+
+      // Duplicate sale row (same account, order item, document number, transaction_type = 'sale') is blocked
+      await client.query('SAVEPOINT sp_dup');
+      await expect(
+        client.query(
+          `INSERT INTO public.import_rows (
+             business_id, import_batch_id, row_number, raw_data, selling_account_id,
+             platform_order_item_id, document_number, transaction_type, status
+           ) VALUES ($1, $2, 2, '{"type":"sale"}'::jsonb, $3, 'OI-100', 'AMZ-INV-100', 'sale', 'imported')`,
+          [biz.businessId, batchId, biz.accountId]
+        )
+      ).rejects.toThrow(/duplicate key/i);
+      await client.query('ROLLBACK TO SAVEPOINT sp_dup');
+
+      // Return row for the SAME order item and invoice number IS saved
+      await client.query(
+        `INSERT INTO public.import_rows (
+           business_id, import_batch_id, row_number, raw_data, selling_account_id,
+           platform_order_item_id, document_number, transaction_type, status
+         ) VALUES ($1, $2, 3, '{"type":"return"}'::jsonb, $3, 'OI-100', 'AMZ-INV-100', 'return', 'imported')`,
+        [biz.businessId, batchId, biz.accountId]
+      );
+
+      const countRes = await client.query<{ cnt: string }>(
+        `SELECT count(*) AS cnt FROM public.import_rows WHERE import_batch_id = $1 AND status = 'imported'`,
+        [batchId]
+      );
+      expect(Number(countRes.rows[0]!.cnt)).toBe(2);
+    });
+  });
+
+  it('8. blocks a BikriBill invoice item when a marketplace invoice already exists for that order item', async () => {
+    await withRollback(async (client) => {
+      const owner = await seedAuthUser(client, 'mpblk');
+      const biz = await seedBusinessCore(client, owner, '0010');
+
+      const mpInvRes = await client.query<{ id: string }>(
+        `INSERT INTO public.invoices (
+           business_id, order_id, selling_account_id, gst_registration_id, customer_id,
+           source, status, invoice_number, financial_year, invoice_date, place_of_supply_state_code,
+           taxable_paise, igst_paise, total_paise
+         ) VALUES ($1, $2, $3, $4, $5, 'marketplace', 'final', 'AMZ-IN-999001', '26-27', '2026-12-28', '27', 49900, 8982, 58882)
+         RETURNING id`,
+        [biz.businessId, biz.orderId, biz.accountId, biz.gstRegId, biz.customerId]
+      );
+      const mpDraftRes = await client.query<{ id: string }>(
+        `INSERT INTO public.invoices (
+           business_id, order_id, selling_account_id, gst_registration_id, customer_id,
+           source, status, invoice_number, financial_year, invoice_date, place_of_supply_state_code,
+           taxable_paise, igst_paise, total_paise
+         ) VALUES ($1, $2, $3, $4, $5, 'marketplace', 'draft', 'AMZ-IN-999002', '26-27', '2026-12-28', '27', 49900, 8982, 58882)
+         RETURNING id`,
+        [biz.businessId, biz.orderId, biz.accountId, biz.gstRegId, biz.customerId]
+      );
+      expect(mpInvRes.rows[0]!.id).toBeTruthy();
+
+      // Attach order_item_id to marketplace invoice
+      await client.query(
+        `INSERT INTO public.invoice_items (
+           business_id, invoice_id, order_item_id, product_name, tax_rate_bps, quantity, unit_price_paise, taxable_paise, igst_paise, line_total_paise
+         ) VALUES ($1, $2, $3, 'Steel Tumbler', 1800, 1, 49900, 49900, 8982, 58882)`,
+        [biz.businessId, mpDraftRes.rows[0]!.id, biz.orderItemId]
+      );
+      await client.query(`UPDATE public.invoices SET status = 'final' WHERE id = $1`, [mpDraftRes.rows[0]!.id]);
+
+      // Attempt to link the SAME order_item_id onto a BikriBill invoice -> BLOCKED
+      await expect(
+        client.query(
+          `INSERT INTO public.invoice_items (
+             business_id, invoice_id, order_item_id, product_name, tax_rate_bps, quantity, unit_price_paise, taxable_paise, igst_paise, line_total_paise
+           ) VALUES ($1, $2, $3, 'Steel Tumbler', 1800, 1, 49900, 49900, 8982, 58882)`,
+          [biz.businessId, biz.invoiceId, biz.orderItemId]
+        )
+      ).rejects.toThrow(/marketplace invoice already exists/i);
+    });
+  });
+
+  it('9. derives sellable stock 8 and damaged stock 1 from immutable movements', async () => {
+    await withRollback(async (client) => {
+      const owner = await seedAuthUser(client, 'stk');
+      const biz = await seedBusinessCore(client, owner, '0011');
+
+      await client.query(
+        `INSERT INTO public.stock_movements (business_id, variant_id, location_id, movement_type, condition, quantity) VALUES
+         ($1, $2, $3, 'opening',        'sellable', 10),
+         ($1, $2, $3, 'sale',           'sellable', -3),
+         ($1, $2, $3, 'good_return',    'sellable',  1),
+         ($1, $2, $3, 'damaged_return', 'damaged',   1)`,
+        [biz.businessId, biz.variantId, biz.locationId]
+      );
+
+      await asUser(client, owner);
+
+      const bal = await client.query<{ sellable_qty: string; damaged_qty: string; total_qty: string }>(
+        `SELECT sellable_qty, damaged_qty, total_qty
+         FROM public.stock_balances
+         WHERE business_id = $1 AND variant_id = $2 AND location_id = $3`,
+        [biz.businessId, biz.variantId, biz.locationId]
+      );
+      expect(Number(bal.rows[0]!.sellable_qty)).toBe(8);
+      expect(Number(bal.rows[0]!.damaged_qty)).toBe(1);
+      expect(Number(bal.rows[0]!.total_qty)).toBe(9);
+    });
+  });
+
+  it('10. confirms the Step 1 sample invoice still totals exactly ₹2,710.00 using DB tax rate', async () => {
+    await withRollback(async (client) => {
+      const owner = await seedAuthUser(client, 'smp');
+      await seedBusinessCore(client, owner, '0012');
+      await asUser(client, owner);
+
+      const rateRes = await client.query<{ rate_bps: number }>(
+        `SELECT rate_bps FROM public.tax_rates
+         WHERE rate_bps = 1800
+           AND effective_from <= '2026-12-28'
+           AND (effective_to IS NULL OR effective_to >= '2026-12-28')`
+      );
+      const rateBps = rateRes.rows[0]!.rate_bps;
+
+      const totals = calculateInvoiceTotals(
+        FEATURED_SAMPLE_INVOICE.items.map((item) => ({ ...item, taxRateBps: rateBps })),
+        false
+      );
+
+      expect(totals.taxablePaise).toBe(229700);
+      expect(totals.igstPaise).toBe(41346);
+      expect(totals.roundOffPaise).toBe(-46);
+      expect(totals.grandTotalPaise).toBe(271000);
+    });
+  });
+
+  it('11. computes TCS of ₹450.00 on ₹1,00,000 sales minus ₹10,000 returns at DB 0.5% rate', async () => {
+    await withRollback(async (client) => {
+      const owner = await seedAuthUser(client, 'tcs');
+      await seedBusinessCore(client, owner, '0013');
+      await asUser(client, owner);
+
+      const tcsRes = await client.query<{ rate_bps: number; cgst_bps: number; sgst_bps: number; igst_bps: number }>(
+        `SELECT rate_bps, cgst_bps, sgst_bps, igst_bps
+         FROM public.tcs_rates
+         WHERE effective_from <= '2026-12-28'
+           AND (effective_to IS NULL OR effective_to >= '2026-12-28')
+         LIMIT 1`
+      );
+      const tcs = tcsRes.rows[0]!;
+      expect(tcs.rate_bps).toBe(50);
+      expect(tcs.cgst_bps).toBe(25);
+      expect(tcs.sgst_bps).toBe(25);
+      expect(tcs.igst_bps).toBe(50);
+
+      const grossSalesPaise = 10_000_000n; // ₹1,00,000.00
+      const returnsPaise = 1_000_000n; // ₹10,000.00
+      const netTaxablePaise = grossSalesPaise - returnsPaise; // ₹90,000.00
+      const tcsPaise = Number((netTaxablePaise * BigInt(tcs.rate_bps)) / 10_000n);
+      expect(tcsPaise).toBe(45000); // ₹450.00
+    });
+  });
+});

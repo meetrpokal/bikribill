@@ -1,0 +1,128 @@
+# BikriBill Database Guide
+
+This document explains how BikriBill stores business data in Supabase PostgreSQL, how security keeps each business separate, and how the tables connect.
+
+## Simple Overview
+
+- **Multi-business separation**: Every business record carries a `business_id`. Foreign keys also include `business_id`, so a record in Business A can never link to a product, customer, order, or invoice belonging to Business B.
+- **Exact money & tax**: All money is stored as whole **paise** (`bigint`, e.g. `₹1,250.00` = `125000`). Tax and TCS rates are stored as **basis points** (`integer`, e.g. `18%` = `1800`, `0.5%` = `50`). Quantities use `numeric(12,3)`.
+- **No hardcoded GST rates**: GST rates (`tax_rates`) and e-commerce TCS rates (`tcs_rates`) live in database tables with `effective_from` and `effective_to` dates. Users pick HSN codes and GST rates for each product; BikriBill never guesses them.
+- **Marketplace-first invoices**: Imported marketplace invoices keep their original invoice number and reported amounts (mismatch flags highlight differences without overwriting them). A trigger blocks creating a BikriBill invoice for an order item that already has an active marketplace invoice.
+- **Immutable history**:
+  - `stock_movements` can never be edited or deleted — mistakes are fixed with an opposite movement. Current stock is calculated by the `stock_balances` view (`security_invoker = true`).
+  - `final` invoices and credit notes cannot be edited or deleted. A `final` invoice can only be cancelled by an `owner` or `admin` (without changing amounts or snapshots) or adjusted with a credit note.
+  - `audit_logs` records who changed what and when, written only by a database trigger.
+- **Safe concurrent numbering**: `public.next_invoice_number(series_id)` locks the `invoice_series` row, increments the counter atomically, and formats a number up to **16 characters** (default `BB/26-27/0001`). Two users saving at the same time never get the same number.
+- **Duplicate-proof imports**: `import_batches` blocks re-uploading the same file hash for the same platform and report type. `import_rows` uses a partial unique index across `(business_id, selling_account_id, platform_order_item_id, document_number, transaction_type)` for imported rows, so duplicate sales are skipped while returns for the same order are kept.
+
+## Table Groups
+
+### 1. Shared lists (read-only for signed-in users)
+- `states` — All 28 Indian states and 8 union territories (36 rows) with 2-digit GST state codes.
+- `platforms` — `amazon`, `flipkart`, `meesho`, `direct`, `other`.
+- `tax_rates` — GST slabs: `0%`, `5%`, `18%`, `40%` (from `22/09/2025`), plus historical `12%` and `28%` ending `21/09/2025`.
+- `tcs_rates` — `1%` (`01/10/2018`–`09/07/2024`) and `0.5%` (from `10/07/2024`).
+
+### 2. Business & access
+- `profiles` — User profile linked to `auth.users`.
+- `businesses` — Business record (`Asia/Kolkata` timezone, April–March financial year, optional `enrolment_no`).
+- `business_members` — Active/invited/disabled members with roles `owner`, `admin`, `staff`, `accountant`. Trigger keeps at least one active `owner`.
+- `gst_registrations` — One or more GSTINs per business (state + address, GSTIN prefix validated against `state_code`), or `gstin = NULL` with optional `enrolment_no`.
+
+### 3. Products & stock
+- `products`, `product_variants` — Product master and sellable SKUs (colour, size, capacity, barcode, prices in paise, low-stock threshold).
+- `selling_accounts`, `platform_listings` — Connects marketplace seller accounts and platform SKUs/listing IDs to product variants.
+- `stock_locations`, `stock_movements`, `stock_balances` *(view)* — Own godowns and marketplace warehouses; append-only stock ledger split into `sellable` and `damaged` quantities.
+
+### 4. Sales & returns
+- `customers` — Minimal GST buyer details (name if given, state, pincode, GSTIN).
+- `orders`, `order_items` — Marketplace/direct order header and item rows.
+- `invoice_series` — Separate counter per GSTIN and financial year.
+- `invoices`, `invoice_items` — `source` (`marketplace` / `bikribill`), `status` (`draft` / `final` / `cancelled`), point-in-time seller/buyer/product snapshots, tax splits, round-off, total, and mismatch flags.
+- `credit_notes`, `credit_note_items` — Returns/adjustments against invoices.
+- `returns`, `return_items` — `customer_return` or `rto`, with item condition (`good`, `damaged`, `missing`).
+
+### 5. Imports & payouts
+- `import_batches`, `import_rows` — Uploaded report metadata, SHA-256 hash, original JSON rows, duplicate status, and linked records.
+- `settlements`, `settlement_lines` — Marketplace payout breakdown: sales − returns − commission − shipping − fees − GST on fees − TCS − TDS ± adjustments.
+
+### 6. Money & audit
+- `suppliers`, `purchases`, `purchase_items` — Purchase bills from suppliers.
+- `bank_accounts` — Bank, UPI, and cash accounts.
+- `payments`, `payment_allocations` — Receipts/payouts allocated to exactly one invoice, purchase, expense, or settlement (trigger blocks over-allocation).
+- `expense_categories`, `expenses` — Operating expenses with optional GST breakdown.
+- `audit_logs` — Append-only change history readable by `owner` and `admin` only.
+
+## Table Relationship Diagram
+
+```mermaid
+erDiagram
+    businesses ||--o{ business_members : has
+    businesses ||--o{ gst_registrations : has
+    businesses ||--o{ products : owns
+    businesses ||--o{ selling_accounts : connects
+    businesses ||--o{ stock_locations : tracks
+    businesses ||--o{ customers : serves
+    businesses ||--o{ orders : receives
+    businesses ||--o{ invoices : issues
+    businesses ||--o{ import_batches : uploads
+    businesses ||--o{ settlements : reconciles
+    businesses ||--o{ suppliers : buys_from
+    businesses ||--o{ bank_accounts : holds
+    businesses ||--o{ payments : records
+    businesses ||--o{ expenses : spends
+
+    products ||--o{ product_variants : has
+    tax_rates ||--o{ products : assigns
+    platforms ||--o{ selling_accounts : hosts
+    selling_accounts ||--o{ platform_listings : maps
+    product_variants ||--o{ platform_listings : linked_to
+    product_variants ||--o{ stock_movements : moves
+    stock_locations ||--o{ stock_movements : stores
+
+    orders ||--o{ order_items : contains
+    customers ||--o{ orders : places
+    gst_registrations ||--o{ invoice_series : numbers
+    invoice_series ||--o{ invoices : issues
+    orders ||--o{ invoices : billed_by
+    invoices ||--o{ invoice_items : contains
+    order_items ||--o{ invoice_items : invoiced_by
+    invoices ||--o{ credit_notes : adjusted_by
+    credit_notes ||--o{ credit_note_items : contains
+    orders ||--o{ returns : has
+    returns ||--o{ return_items : contains
+
+    import_batches ||--o{ import_rows : contains
+    import_batches ||--o{ settlements : feeds
+    settlements ||--o{ settlement_lines : breaks_down
+    tcs_rates ||--o{ settlement_lines : references
+
+    suppliers ||--o{ purchases : sends
+    purchases ||--o{ purchase_items : contains
+    expense_categories ||--o{ expenses : classifies
+    payments ||--o{ payment_allocations : splits_into
+```
+
+## Security Summary
+
+- **Row Level Security (RLS)** is enabled on all 37 tables in `public`.
+- **`anon` (logged-out visitors)**: zero access to all tables, views, RPCs, and storage (including shared lists).
+- **Private helper schema (`private`)**: houses `SECURITY DEFINER` helpers with fixed `search_path = ''` and minimal `EXECUTE` grants.
+- **Role access**:
+  - `owner`: full access to business data, members, and deleting the business (must keep at least 1 active owner).
+  - `admin`: full access except deleting the business or adding/modifying/removing owners.
+  - `staff`: products, variants, listings, stock (append-only), customers, orders, invoices (cannot cancel `final` invoices), returns, and reading their own membership row. Blocked from `settlements`, `bank_accounts`, `expenses`, `payments`, `purchases`, `suppliers`, `import_batches`/`import_rows`, other members, and `audit_logs`.
+  - `accountant`: read-only on business records (except `audit_logs`), plus adding `payments`, `payment_allocations`, `expenses`, `credit_notes`, and importing files/batches.
+- **Private storage bucket (`marketplace-reports`)**: files live under `<business_id>/...`; accessible only to `owner`, `admin`, and `accountant`.
+- **Safe RPCs**:
+  - `public.create_business(...)` — creates the business and makes the current user its `owner` in one transaction.
+  - `public.next_invoice_number(series_id)` — concurrency-safe invoice numbering (≤ 16 chars).
+
+## Migrations
+
+All schema changes live in `supabase/migrations/`:
+1. `20261229000100_schemas_helpers_and_reference_data.sql`
+2. `20261229000200_business_and_catalog.sql`
+3. `20261229000300_sales_imports_money_and_audit.sql`
+4. `20261229000400_rls_functions_and_storage.sql`
+5. `20261229000500_authenticated_table_grants.sql`

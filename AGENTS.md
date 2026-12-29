@@ -13,6 +13,14 @@ Follow these permanent rules in every step of this project:
 9. **Original design**: Use an original design. Do not copy another product's logo, text, images or layout.
 10. **Scope discipline**: Build only what the current prompt asks for. Ask before adding a paid service.
 
+## How the Business Works
+
+- Users sell kitchenware, tumblers and home items mainly on Amazon, Flipkart and Meesho.
+- The marketplace often creates the customer's invoice. Users will import marketplace sales, return and settlement reports.
+- An imported marketplace invoice must keep its original number. BikriBill must never create a second invoice for the same sale.
+- Users can also make their own invoice for direct sales.
+- Marketplace payout = sales minus returns, commission, shipping, other fees, GST on fees, TCS and TDS.
+
 ## Conventions
 
 - All reusable components live in `/components` (shadcn/ui primitives in `/components/ui`).
