@@ -116,7 +116,8 @@ erDiagram
 - **Private storage bucket (`marketplace-reports`)**: files live under `<business_id>/...`; accessible only to `owner`, `admin`, and `accountant`.
 - **Safe RPCs**:
   - `public.create_business(...)` — creates the business and makes the current user its `owner` in one transaction.
-  - `public.next_invoice_number(series_id)` — concurrency-safe invoice numbering (≤ 16 chars).
+  - `public.setup_business(...)` — atomic onboarding RPC that creates the business, owner member, GST registration, selling accounts, default stock location, and first invoice series in one transaction (with `idempotency_key` so double-clicks never create two businesses).
+  - `public.next_invoice_number(series_id)` — concurrency-safe invoice numbering (≤ 16 chars) verifying active membership and role.
 
 ## Migrations
 
@@ -126,3 +127,4 @@ All schema changes live in `supabase/migrations/`:
 3. `20261229000300_sales_imports_money_and_audit.sql`
 4. `20261229000400_rls_functions_and_storage.sql`
 5. `20261229000500_authenticated_table_grants.sql`
+6. `20261229000600_onboarding_and_settings.sql`

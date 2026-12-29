@@ -1,7 +1,19 @@
 import type { ReactNode } from 'react';
 import { AppShell } from '@/components/app-shell';
-import { SAMPLE_BUSINESS } from '@/lib/sample-data';
+import { requireActiveWorkspace } from '@/lib/auth';
 
-export default function AppLayout({ children }: { children: ReactNode }) {
-  return <AppShell business={SAMPLE_BUSINESS}>{children}</AppShell>;
+export const dynamic = 'force-dynamic';
+
+export default async function AppLayout({ children }: { children: ReactNode }) {
+  const workspace = await requireActiveWorkspace('/app');
+
+  return (
+    <AppShell
+      user={workspace.user}
+      businesses={workspace.businesses}
+      activeBusiness={workspace.activeBusiness}
+    >
+      {children}
+    </AppShell>
+  );
 }

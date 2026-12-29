@@ -1,18 +1,6 @@
-'use client';
-
 import Link from 'next/link';
 import { BrandLogo } from '@/components/brand-logo';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
 import { COPY } from '@/lib/copy';
 
 export function HomeHeader() {
@@ -36,30 +24,12 @@ export function HomeHeader() {
         </nav>
 
         <div className="flex items-center gap-2">
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button variant="ghost" size="sm" className="px-2.5 sm:px-3">
-                {COPY.home.header.login}
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>{COPY.home.header.loginModalTitle}</DialogTitle>
-                <DialogDescription>{COPY.home.header.loginModalDescription}</DialogDescription>
-              </DialogHeader>
-              <DialogFooter>
-                <DialogClose asChild>
-                  <Button variant="outline">{COPY.home.header.close}</Button>
-                </DialogClose>
-                <Button asChild>
-                  <Link href="/app">{COPY.home.header.openSampleDashboard}</Link>
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+          <Button asChild variant="ghost" size="sm" className="px-2.5 sm:px-3">
+            <Link href="/login">{COPY.home.header.login}</Link>
+          </Button>
 
           <Button asChild size="sm">
-            <Link href="/app">{COPY.home.header.startBilling}</Link>
+            <Link href="/signup">{COPY.home.header.startBilling}</Link>
           </Button>
         </div>
       </div>

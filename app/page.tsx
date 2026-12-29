@@ -47,7 +47,7 @@ export default function HomePage() {
 
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
                 <Button asChild size="lg">
-                  <Link href="/app">
+                  <Link href="/signup">
                     <span>{COPY.home.hero.primaryCta}</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
@@ -149,7 +149,7 @@ export default function HomePage() {
                 <p className="text-muted-foreground text-sm">{COPY.home.cta.description}</p>
               </div>
               <Button asChild size="lg" className="w-full shrink-0 sm:w-auto">
-                <Link href="/app">
+                <Link href="/signup">
                   <span>{COPY.home.cta.button}</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </Link>

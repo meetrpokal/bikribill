@@ -61,14 +61,14 @@ isOneToOne: false
                   ]
                 },"businesses": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"currency": string,"default_state_code": string | null,"email": string | null,"enrolment_no": string | null,"financial_year_start_month": number,"id": string,"is_active": boolean,"legal_name": string | null,"name": string,"phone": string | null,"timezone": string,"updated_at": string
+                    "created_at": string,"created_by": string | null,"currency": string,"default_state_code": string | null,"email": string | null,"enrolment_no": string | null,"financial_year_start_month": number,"id": string,"idempotency_key": string | null,"is_active": boolean,"legal_name": string | null,"name": string,"phone": string | null,"timezone": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"currency"?: string,"default_state_code"?: string | null,"email"?: string | null,"enrolment_no"?: string | null,"financial_year_start_month"?: number,"id"?: string,"is_active"?: boolean,"legal_name"?: string | null,"name": string,"phone"?: string | null,"timezone"?: string,"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string | null,"currency"?: string,"default_state_code"?: string | null,"email"?: string | null,"enrolment_no"?: string | null,"financial_year_start_month"?: number,"id"?: string,"idempotency_key"?: string | null,"is_active"?: boolean,"legal_name"?: string | null,"name": string,"phone"?: string | null,"timezone"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"currency"?: string,"default_state_code"?: string | null,"email"?: string | null,"enrolment_no"?: string | null,"financial_year_start_month"?: number,"id"?: string,"is_active"?: boolean,"legal_name"?: string | null,"name"?: string,"phone"?: string | null,"timezone"?: string,"updated_at"?: string
+                    "created_at"?: string,"created_by"?: string | null,"currency"?: string,"default_state_code"?: string | null,"email"?: string | null,"enrolment_no"?: string | null,"financial_year_start_month"?: number,"id"?: string,"idempotency_key"?: string | null,"is_active"?: boolean,"legal_name"?: string | null,"name"?: string,"phone"?: string | null,"timezone"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1232,6 +1232,9 @@ isOneToOne: false
                            },
 "next_invoice_number":
 { Args: { "p_series_id": string }; Returns: string
+                           },
+"setup_business":
+{ Args: { "p_address_line1": string,"p_address_line2": string,"p_city": string,"p_enrolment_no": string,"p_gstin": string,"p_has_gstin": boolean,"p_idempotency_key"?: string,"p_invoice_prefix": string,"p_legal_name": string,"p_name": string,"p_phone": string,"p_pincode": string,"p_selling_accounts": Json,"p_state_code": string }; Returns: string
                            }
           }
           Enums: {

@@ -2,7 +2,7 @@
 
 GST billing, inventory, and payout tracking built for small online sellers in India.
 
-> **Current status:** Step 1 (setup and design preview) using sample data in `lib/sample-data.ts`. Login and live database features are not enabled yet.
+> **Current status:** Step 3 (login, business setup, and settings). Other business modules still show sample data previews (`lib/sample-data.ts`).
 
 ## Requirements
 
@@ -29,19 +29,24 @@ On Windows PowerShell:
 Copy-Item .env.example .env.local
 ```
 
+To run the full authenticated Playwright E2E suite without sending emails, also add confirmed test accounts for `TEST_USER_A_EMAIL`, `TEST_USER_A_PASSWORD`, `TEST_USER_B_EMAIL`, and `TEST_USER_B_PASSWORD` in `.env.local`.
+
 ## Run locally
 
 ```bash
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) for the home page, or [http://localhost:3000/app](http://localhost:3000/app) for the dashboard preview.
+Open [http://localhost:3000](http://localhost:3000) for the home page, `/login` or `/signup` to sign in, `/onboarding` for the 3-step business setup, or `/app` for the dashboard.
 
 ## Test
 
 ```bash
 npm test
+npx playwright test
 ```
+
+*(Playwright uses its own bundled Chromium browser installed via `npx playwright install chromium`.)*
 
 ## Code quality & production build
 

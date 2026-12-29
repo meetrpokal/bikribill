@@ -975,4 +975,84 @@ describe.skipIf(!DB_URL)('Step 2: Supabase database, RLS, and business rules', {
       expect(n3.rows[0]!.num).toBe('BB/26-27/0002');
     });
   });
+
+  // -------------------------------------------------------------------------
+  // Step 3: onboarding atomicity, idempotency, settings isolation, prefix lock
+  // -------------------------------------------------------------------------
+
+  it('S1. setup_business saves everything in one transaction and rolls back all on failure', async () => {
+    await withRollback(async (client) => {
+      const user = await seedAuthUser(client, 'obok');
+      await asUser(client, user);
+
+      // Failing call (invalid platform code in selling accounts) must save NOTHING
+      await client.query('SAVEPOINT sp_ob_fail');
+      await expect(
+        client.query(
+          `SELECT public.setup_business(
+             'TEST Atomic Fail', 'TEST Atomic Fail Pvt', '9825011223',
+             'Plot 1', '', 'Ahmedabad', '24', '380001',
+             false, '', 'ENROL-1',
+             '[{"platform_code":"invalid_plat","account_name":"Bad"}]'::jsonb,
+             'AF', 'idem-fail-1'
+           )`
+        )
+      ).rejects.toThrow(/invalid platform/i);
+      await client.query('ROLLBACK TO SAVEPOINT sp_ob_fail');
+
+      expect((await client.query('SELECT id FROM public.businesses')).rowCount).toBe(0);
+
+      // Valid call saves business, owner, GST reg, 2 selling accounts, 1 stock location, 1 invoice series
+      const res = await client.query<{ id: string }>(
+        `SELECT public.setup_business(
+           'TEST Kaveri Setup', 'TEST Kaveri Legal', '9825011223',
+           'Plot 14', '', 'Ahmedabad', '24', '380001',
+           false, '', 'ENROL-99',
+           '[{"platform_code":"amazon","account_name":"AMZ Main"},{"platform_code":"direct","account_name":"Direct Sales"}]'::jsonb,
+           'KV', 'idem-ok-1'
+         ) AS id`
+      );
+      const businessId = res.rows[0]!.id;
+
+      // Repeating same idempotency_key returns the SAME business ID (double-click safe)
+      const dupRes = await client.query<{ id: string }>(
+        `SELECT public.setup_business(
+           'TEST Kaveri Setup', 'TEST Kaveri Legal', '9825011223',
+           'Plot 14', '', 'Ahmedabad', '24', '380001',
+           false, '', 'ENROL-99',
+           '[{"platform_code":"amazon","account_name":"AMZ Main"},{"platform_code":"direct","account_name":"Direct Sales"}]'::jsonb,
+           'KV', 'idem-ok-1'
+         ) AS id`
+      );
+      expect(dupRes.rows[0]!.id).toBe(businessId);
+
+      expect((await client.query('SELECT id FROM public.business_members WHERE business_id = $1 AND role = $2', [businessId, 'owner'])).rowCount).toBe(1);
+      expect((await client.query('SELECT id FROM public.gst_registrations WHERE business_id = $1', [businessId])).rowCount).toBe(1);
+      expect((await client.query('SELECT id FROM public.selling_accounts WHERE business_id = $1', [businessId])).rowCount).toBe(2);
+      expect((await client.query('SELECT id FROM public.stock_locations WHERE business_id = $1', [businessId])).rowCount).toBe(1);
+      expect((await client.query('SELECT id FROM public.invoice_series WHERE business_id = $1', [businessId])).rowCount).toBe(1);
+    });
+  });
+
+  it('S2. prevents User B from editing User A settings and locks invoice prefix after invoices exist', async () => {
+    await withRollback(async (client) => {
+      const userA = await seedAuthUser(client, 'seta');
+      const userB = await seedAuthUser(client, 'setb');
+      const bizA = await seedBusinessCore(client, userA, '0201');
+      await seedBusinessCore(client, userB, '0202');
+
+      // User B cannot update User A's business, GST reg, selling account, or series
+      await asUser(client, userB);
+      expect((await client.query(`UPDATE public.businesses SET name = 'Hacked' WHERE id = $1`, [bizA.businessId])).rowCount).toBe(0);
+      expect((await client.query(`UPDATE public.gst_registrations SET legal_name = 'Hacked' WHERE id = $1`, [bizA.gstRegId])).rowCount).toBe(0);
+      expect((await client.query(`UPDATE public.selling_accounts SET account_name = 'Hacked' WHERE id = $1`, [bizA.accountId])).rowCount).toBe(0);
+      expect((await client.query(`UPDATE public.invoice_series SET prefix = 'ZZ' WHERE id = $1`, [bizA.seriesId])).rowCount).toBe(0);
+
+      // Owner A cannot change prefix of a series that already has an invoice
+      await asUser(client, userA);
+      await expect(
+        client.query(`UPDATE public.invoice_series SET prefix = 'ZZ' WHERE id = $1`, [bizA.seriesId])
+      ).rejects.toThrow(/cannot be changed after invoices/i);
+    });
+  });
 });
