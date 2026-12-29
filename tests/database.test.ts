@@ -626,4 +626,353 @@ describe.skipIf(!DB_URL)('Step 2: Supabase database, RLS, and business rules', {
       expect(tcsPaise).toBe(45000); // ₹450.00
     });
   });
+
+  // -------------------------------------------------------------------------
+  // Step 3 Part A: extra security checks
+  // -------------------------------------------------------------------------
+
+  it('A1. blocks user from generating invoice numbers on another business series', async () => {
+    await withRollback(async (client) => {
+      const userA = await seedAuthUser(client, 'sera');
+      const userB = await seedAuthUser(client, 'serb');
+      await seedBusinessCore(client, userA, '0101');
+      const bizB = await seedBusinessCore(client, userB, '0102');
+
+      await asUser(client, userA);
+      await expect(
+        client.query('SELECT public.next_invoice_number($1)', [bizB.seriesId])
+      ).rejects.toThrow(/permission/i);
+    });
+  });
+
+  it('A2. prevents admin from deleting the business or modifying owners', async () => {
+    await withRollback(async (client) => {
+      const owner = await seedAuthUser(client, 'admown');
+      const admin = await seedAuthUser(client, 'adm');
+      const biz = await seedBusinessCore(client, owner, '0103');
+
+      await client.query(
+        `INSERT INTO public.business_members (business_id, user_id, role, status)
+         VALUES ($1, $2, 'admin', 'active')`,
+        [biz.businessId, admin]
+      );
+
+      await asUser(client, admin);
+
+      // Admin cannot delete the business (0 rows affected)
+      const delBiz = await client.query(`DELETE FROM public.businesses WHERE id = $1`, [biz.businessId]);
+      expect(delBiz.rowCount).toBe(0);
+
+      // Admin cannot demote or remove the owner
+      const demoteOwner = await client.query(
+        `UPDATE public.business_members SET role = 'staff' WHERE business_id = $1 AND user_id = $2`,
+        [biz.businessId, owner]
+      );
+      expect(demoteOwner.rowCount).toBe(0);
+
+      const delOwner = await client.query(
+        `DELETE FROM public.business_members WHERE business_id = $1 AND user_id = $2`,
+        [biz.businessId, owner]
+      );
+      expect(delOwner.rowCount).toBe(0);
+
+      // Admin cannot promote self or add another owner
+      await client.query('SAVEPOINT sp_add_own');
+      await expect(
+        client.query(
+          `INSERT INTO public.business_members (business_id, user_id, role, status)
+           VALUES ($1, $2, 'owner', 'active')`,
+          [biz.businessId, randomUUID()]
+        )
+      ).rejects.toThrow();
+      await client.query('ROLLBACK TO SAVEPOINT sp_add_own');
+    });
+  });
+
+  it('A3. allows accountant to read all and add payments/expenses/credit notes, but not edit products or members', async () => {
+    await withRollback(async (client) => {
+      const owner = await seedAuthUser(client, 'accown');
+      const accountant = await seedAuthUser(client, 'acc');
+      const biz = await seedBusinessCore(client, owner, '0104');
+
+      await client.query(
+        `INSERT INTO public.business_members (business_id, user_id, role, status)
+         VALUES ($1, $2, 'accountant', 'active')`,
+        [biz.businessId, accountant]
+      );
+      const catRes = await client.query<{ id: string }>(
+        `INSERT INTO public.expense_categories (business_id, name) VALUES ($1, 'Packaging') RETURNING id`,
+        [biz.businessId]
+      );
+      const catId = catRes.rows[0]!.id;
+
+      await asUser(client, accountant);
+
+      // Can read across operational and finance tables
+      expect((await client.query('SELECT id FROM public.products WHERE business_id = $1', [biz.businessId])).rowCount).toBe(1);
+      expect((await client.query('SELECT id FROM public.settlements WHERE business_id = $1', [biz.businessId])).rowCount).toBe(1);
+      expect((await client.query('SELECT id FROM public.bank_accounts WHERE business_id = $1', [biz.businessId])).rowCount).toBe(1);
+
+      // Can add payment
+      const pay = await client.query<{ id: string }>(
+        `INSERT INTO public.payments (business_id, direction, party_type, payment_date, payment_mode, amount_paise)
+         VALUES ($1, 'in', 'customer', '2026-12-28', 'upi', 50000) RETURNING id`,
+        [biz.businessId]
+      );
+      expect(pay.rowCount).toBe(1);
+
+      // Can add expense
+      const exp = await client.query<{ id: string }>(
+        `INSERT INTO public.expenses (business_id, category_id, expense_date, description, total_paise)
+         VALUES ($1, $2, '2026-12-28', 'Bubble wrap roll', 25000) RETURNING id`,
+        [biz.businessId, catId]
+      );
+      expect(exp.rowCount).toBe(1);
+
+      // Can add credit note
+      const cn = await client.query<{ id: string }>(
+        `INSERT INTO public.credit_notes (
+           business_id, invoice_id, source, status, credit_note_number, financial_year, credit_note_date,
+           place_of_supply_state_code, taxable_paise, igst_paise, total_paise
+         ) VALUES ($1, $2, 'bikribill', 'draft', 'CN/26-27/0001', '26-27', '2026-12-28', '27', 10000, 1800, 11800)
+         RETURNING id`,
+        [biz.businessId, biz.invoiceId]
+      );
+      expect(cn.rowCount).toBe(1);
+
+      // Cannot edit products or members
+      const updProd = await client.query(`UPDATE public.products SET name = 'Tampered' WHERE id = $1`, [biz.productId]);
+      expect(updProd.rowCount).toBe(0);
+
+      const updMem = await client.query(
+        `UPDATE public.business_members SET role = 'owner' WHERE business_id = $1 AND user_id = $2`,
+        [biz.businessId, accountant]
+      );
+      expect(updMem.rowCount).toBe(0);
+
+      await client.query('SAVEPOINT sp_acc_prod');
+      await expect(
+        client.query(`INSERT INTO public.products (business_id, name) VALUES ($1, 'Blocked')`, [biz.businessId])
+      ).rejects.toThrow();
+      await client.query('ROLLBACK TO SAVEPOINT sp_acc_prod');
+    });
+  });
+
+  it('A4. isolates marketplace-reports storage folder between businesses and blocks staff', async () => {
+    await withRollback(async (client) => {
+      const userA = await seedAuthUser(client, 'stga');
+      const userB = await seedAuthUser(client, 'stgb');
+      const staffA = await seedAuthUser(client, 'stgstf');
+      const bizA = await seedBusinessCore(client, userA, '0105');
+      const bizB = await seedBusinessCore(client, userB, '0106');
+
+      await client.query(
+        `INSERT INTO public.business_members (business_id, user_id, role, status)
+         VALUES ($1, $2, 'staff', 'active')`,
+        [bizA.businessId, staffA]
+      );
+
+      // Seed a file inside Business B's folder as admin
+      const bFileName = `${bizB.businessId}/sales-2026-12.csv`;
+      await client.query(
+        `INSERT INTO storage.objects (bucket_id, name, owner_id)
+         VALUES ('marketplace-reports', $1, $2)`,
+        [bFileName, userB]
+      );
+
+      // User A cannot list/read, upload, or delete in Business B's folder
+      await asUser(client, userA);
+
+      const listB = await client.query(
+        `SELECT name FROM storage.objects WHERE bucket_id = 'marketplace-reports' AND name = $1`,
+        [bFileName]
+      );
+      expect(listB.rowCount).toBe(0);
+
+      await client.query('SAVEPOINT sp_stg_up');
+      await expect(
+        client.query(
+          `INSERT INTO storage.objects (bucket_id, name, owner_id)
+           VALUES ('marketplace-reports', $1, $2)`,
+          [`${bizB.businessId}/evil.csv`, userA]
+        )
+      ).rejects.toThrow();
+      await client.query('ROLLBACK TO SAVEPOINT sp_stg_up');
+
+      await client.query('SAVEPOINT sp_stg_del');
+      let deleteBlockedOrZero = false;
+      try {
+        const delB = await client.query(
+          `DELETE FROM storage.objects WHERE bucket_id = 'marketplace-reports' AND name = $1`,
+          [bFileName]
+        );
+        deleteBlockedOrZero = (delB.rowCount ?? 0) === 0;
+      } catch {
+        // Supabase storage.protect_delete() also blocks raw SQL deletes from storage.objects.
+        deleteBlockedOrZero = true;
+      }
+      await client.query('ROLLBACK TO SAVEPOINT sp_stg_del');
+      expect(deleteBlockedOrZero).toBe(true);
+
+      // Verify Business B's file is untouched as admin
+      await asAdmin(client);
+      const stillThere = await client.query(
+        `SELECT name FROM storage.objects WHERE bucket_id = 'marketplace-reports' AND name = $1`,
+        [bFileName]
+      );
+      expect(stillThere.rowCount).toBe(1);
+
+      // Staff of Business A cannot access Business A's folder either
+      await asAdmin(client);
+      const aFileName = `${bizA.businessId}/settlement-2026-12.csv`;
+      await client.query(
+        `INSERT INTO storage.objects (bucket_id, name, owner_id)
+         VALUES ('marketplace-reports', $1, $2)`,
+        [aFileName, userA]
+      );
+
+      await asUser(client, staffA);
+      const staffList = await client.query(
+        `SELECT name FROM storage.objects WHERE bucket_id = 'marketplace-reports' AND name = $1`,
+        [aFileName]
+      );
+      expect(staffList.rowCount).toBe(0);
+
+      await client.query('SAVEPOINT sp_stf_up');
+      await expect(
+        client.query(
+          `INSERT INTO storage.objects (bucket_id, name, owner_id)
+           VALUES ('marketplace-reports', $1, $2)`,
+          [`${bizA.businessId}/staff-blocked.csv`, staffA]
+        )
+      ).rejects.toThrow();
+      await client.query('ROLLBACK TO SAVEPOINT sp_stf_up');
+    });
+  });
+
+  it('A5. prevents concurrent payment allocations from exceeding payment amount', async () => {
+    const setupClient = createClient();
+    const c1 = createClient();
+    const c2 = createClient();
+    let ownerId: string | null = null;
+    let businessId: string | null = null;
+
+    await setupClient.connect();
+    await c1.connect();
+    await c2.connect();
+
+    try {
+      ownerId = await seedAuthUser(setupClient, 'payc');
+      const biz = await seedBusinessCore(setupClient, ownerId, '0107');
+      businessId = biz.businessId;
+
+      const payRes = await setupClient.query<{ id: string }>(
+        `INSERT INTO public.payments (business_id, direction, party_type, payment_date, payment_mode, amount_paise)
+         VALUES ($1, 'in', 'customer', '2026-12-28', 'upi', 100000) RETURNING id`,
+        [biz.businessId]
+      );
+      const paymentId = payRes.rows[0]!.id;
+
+      // Two concurrent allocations of 60,000 each against a 100,000 payment -> only ONE may succeed
+      const results = await Promise.allSettled([
+        (async () => {
+          await c1.query('BEGIN');
+          await c1.query(
+            `INSERT INTO public.payment_allocations (business_id, payment_id, invoice_id, amount_paise)
+             VALUES ($1, $2, $3, 60000)`,
+            [biz.businessId, paymentId, biz.invoiceId]
+          );
+          await c1.query('COMMIT');
+        })(),
+        (async () => {
+          await c2.query('BEGIN');
+          await c2.query(
+            `INSERT INTO public.payment_allocations (business_id, payment_id, invoice_id, amount_paise)
+             VALUES ($1, $2, $3, 60000)`,
+            [biz.businessId, paymentId, biz.invoiceId]
+          );
+          await c2.query('COMMIT');
+        })(),
+      ]);
+
+      const succeeded = results.filter((r) => r.status === 'fulfilled');
+      const failed = results.filter((r) => r.status === 'rejected');
+      expect(succeeded).toHaveLength(1);
+      expect(failed).toHaveLength(1);
+
+      const sumRes = await setupClient.query<{ total: string }>(
+        `SELECT COALESCE(SUM(amount_paise), 0) AS total FROM public.payment_allocations WHERE payment_id = $1`,
+        [paymentId]
+      );
+      expect(Number(sumRes.rows[0]!.total)).toBe(60000);
+    } finally {
+      await c1.query('ROLLBACK').catch(() => {});
+      await c2.query('ROLLBACK').catch(() => {});
+      await c1.end().catch(() => {});
+      await c2.end().catch(() => {});
+      if (businessId) {
+        await asAdmin(setupClient);
+        await setupClient.query('DELETE FROM public.businesses WHERE id = $1', [businessId]).catch(() => {});
+        await setupClient.query('DELETE FROM public.audit_logs WHERE business_id = $1', [businessId]).catch(() => {});
+      }
+      if (ownerId) {
+        await setupClient.query('DELETE FROM auth.users WHERE id = $1', [ownerId]).catch(() => {});
+      }
+      await setupClient.end().catch(() => {});
+    }
+  });
+
+  it('A6. prevents editing or deleting stock_movements', async () => {
+    await withRollback(async (client) => {
+      const owner = await seedAuthUser(client, 'stklock');
+      const biz = await seedBusinessCore(client, owner, '0108');
+
+      const mvRes = await client.query<{ id: string }>(
+        `INSERT INTO public.stock_movements (business_id, variant_id, location_id, movement_type, condition, quantity)
+         VALUES ($1, $2, $3, 'opening', 'sellable', 5) RETURNING id`,
+        [biz.businessId, biz.variantId, biz.locationId]
+      );
+      const mvId = mvRes.rows[0]!.id;
+
+      await client.query('SAVEPOINT sp_mv_upd');
+      await expect(
+        client.query(`UPDATE public.stock_movements SET quantity = 99 WHERE id = $1`, [mvId])
+      ).rejects.toThrow(/cannot be edited or deleted/i);
+      await client.query('ROLLBACK TO SAVEPOINT sp_mv_upd');
+
+      await client.query('SAVEPOINT sp_mv_del');
+      await expect(
+        client.query(`DELETE FROM public.stock_movements WHERE id = $1`, [mvId])
+      ).rejects.toThrow(/cannot be edited or deleted/i);
+      await client.query('ROLLBACK TO SAVEPOINT sp_mv_del');
+    });
+  });
+
+  it('A7. maintains separate invoice number series for two GSTINs of one business', async () => {
+    await withRollback(async (client) => {
+      const owner = await seedAuthUser(client, 'twogst');
+      const biz = await seedBusinessCore(client, owner, '0109');
+
+      // Second GSTIN in Maharashtra (27)
+      const gst2Res = await client.query<{ id: string }>(
+        `INSERT INTO public.gst_registrations (business_id, gstin, legal_name, state_code, city, pincode, is_default)
+         VALUES ($1, '27ABCDE1234F1Z5', 'Legal MH', '27', 'Pune', '411001', false) RETURNING id`,
+        [biz.businessId]
+      );
+      const series2Res = await client.query<{ id: string }>(
+        `INSERT INTO public.invoice_series (business_id, gst_registration_id, financial_year, prefix, separator, next_number, padding)
+         VALUES ($1, $2, '26-27', 'MH', '/', 1, 4) RETURNING id`,
+        [biz.businessId, gst2Res.rows[0]!.id]
+      );
+
+      await asUser(client, owner);
+      const n1 = await client.query<{ num: string }>('SELECT public.next_invoice_number($1) AS num', [biz.seriesId]);
+      const n2 = await client.query<{ num: string }>('SELECT public.next_invoice_number($1) AS num', [series2Res.rows[0]!.id]);
+      const n3 = await client.query<{ num: string }>('SELECT public.next_invoice_number($1) AS num', [biz.seriesId]);
+
+      expect(n1.rows[0]!.num).toBe('BB/26-27/0001');
+      expect(n2.rows[0]!.num).toBe('MH/26-27/0001');
+      expect(n3.rows[0]!.num).toBe('BB/26-27/0002');
+    });
+  });
 });
