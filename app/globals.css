@@ -1,0 +1,199 @@
+@import 'tailwindcss';
+
+:root {
+  /* BikriBill core palette */
+  --bg-page: #f6f7f7;
+  --bg-card: #ffffff;
+  --bg-muted: #eff2f2;
+  --text-main: #1b2426;
+  --text-muted: #4e5b5e;
+  --border-subtle: #dce1e1;
+  --border-strong: #c2cbcb;
+
+  --bg-sidebar: #1f2d2f;
+  --bg-sidebar-hover: #2a3b3d;
+  --bg-sidebar-active: #0f6b6b;
+  --text-sidebar: #e6eded;
+  --text-sidebar-muted: #aebcbc;
+
+  --brand-primary: #0f6b6b;
+  --brand-primary-hover: #0c5656;
+  --brand-primary-soft: #e6f2f2;
+
+  /* Status colours (always paired with text labels) */
+  --status-paid: #1e7b4f;
+  --status-paid-bg: #e7f4ed;
+  --status-paid-border: #b8dcc8;
+
+  --status-part-paid: #9a6700;
+  --status-part-paid-bg: #fdf4e3;
+  --status-part-paid-border: #ebd19a;
+
+  --status-unpaid: #b42318;
+  --status-unpaid-bg: #fcebe9;
+  --status-unpaid-border: #efbeba;
+
+  --status-returned: #5b6470;
+  --status-returned-bg: #eef0f2;
+  --status-returned-border: #d0d5db;
+
+  /* shadcn/ui semantic aliases */
+  --background: var(--bg-page);
+  --foreground: var(--text-main);
+  --card: var(--bg-card);
+  --card-foreground: var(--text-main);
+  --popover: var(--bg-card);
+  --popover-foreground: var(--text-main);
+  --primary: var(--brand-primary);
+  --primary-foreground: #ffffff;
+  --secondary: var(--bg-muted);
+  --secondary-foreground: var(--text-main);
+  --muted: var(--bg-muted);
+  --muted-foreground: var(--text-muted);
+  --accent: var(--brand-primary-soft);
+  --accent-foreground: var(--brand-primary);
+  --destructive: var(--status-unpaid);
+  --destructive-foreground: #ffffff;
+  --border: var(--border-subtle);
+  --input: var(--border-subtle);
+  --ring: var(--brand-primary);
+  --radius: 6px;
+  --shadow-card: 0 1px 2px rgba(27, 36, 38, 0.04);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-page: var(--bg-page);
+  --color-sidebar: var(--bg-sidebar);
+  --color-sidebar-hover: var(--bg-sidebar-hover);
+  --color-sidebar-active: var(--bg-sidebar-active);
+  --color-sidebar-text: var(--text-sidebar);
+  --color-sidebar-muted: var(--text-sidebar-muted);
+  --color-brand: var(--brand-primary);
+  --color-brand-hover: var(--brand-primary-hover);
+  --color-brand-soft: var(--brand-primary-soft);
+
+  --color-status-paid: var(--status-paid);
+  --color-status-paid-bg: var(--status-paid-bg);
+  --color-status-paid-border: var(--status-paid-border);
+  --color-status-part-paid: var(--status-part-paid);
+  --color-status-part-paid-bg: var(--status-part-paid-bg);
+  --color-status-part-paid-border: var(--status-part-paid-border);
+  --color-status-unpaid: var(--status-unpaid);
+  --color-status-unpaid-bg: var(--status-unpaid-bg);
+  --color-status-unpaid-border: var(--status-unpaid-border);
+  --color-status-returned: var(--status-returned);
+  --color-status-returned-bg: var(--status-returned-bg);
+  --color-status-returned-border: var(--status-returned-border);
+
+  --font-sans: var(--font-mukta-vaani), 'Mukta Vaani', system-ui, -apple-system, sans-serif;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 6px;
+}
+
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+
+  html,
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  body {
+    background-color: var(--bg-page);
+    color: var(--text-main);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand-primary);
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.card-surface {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+}
+
+/* Printable invoice layout rules */
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-main {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+
+  .print-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    margin: 0 auto !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    background: #ffffff !important;
+  }
+
+  .print-sheet[data-paper-size='a4'] {
+    padding: 0 !important;
+    font-size: 12px !important;
+  }
+
+  .print-sheet[data-paper-size='a5'] {
+    padding: 0 !important;
+    font-size: 10.5px !important;
+  }
+
+  .print-sheet[data-paper-size='thermal-4x6'] {
+    padding: 0 !important;
+    font-size: 9.5px !important;
+  }
+
+  .avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
