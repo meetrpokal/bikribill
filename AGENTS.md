@@ -30,6 +30,18 @@ Follow these permanent rules in every step of this project:
 - Keep wording simple and easy for non-accountant small online sellers in India.
 - Responsive website only — do not add a PWA, service worker or install prompt.
 
+## Work Without Asking
+
+- Continue through routine project work without asking: creating or editing files in this project, adding new SQL migrations to the development database, running tests/lint/typecheck/build, `git add`, and `git commit`.
+- Choose the simplest safe option and note it in the final report.
+
+## Always Stop and Ask Before
+
+- Deleting or resetting a database, table, bucket, or any data that tests did not create.
+- Running `git reset`, `git clean`, force push, or deleting files not created in the current task.
+- Changing files outside this project.
+- Adding a paid service or weakening a security rule.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

@@ -5,7 +5,51 @@ export type Database = {
   
   "public": {
           Tables: {
-            "audit_logs": {
+            "account_transfers": {
+                  Row: {
+                    "amount_paise": number,"business_id": string,"cancel_reason": string | null,"cancelled_at": string | null,"cancelled_by": string | null,"created_at": string,"created_by": string | null,"from_account_id": string,"id": string,"notes": string | null,"reference_no": string | null,"status": string,"to_account_id": string,"transfer_date": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_paise": number,"business_id": string,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"from_account_id": string,"id"?: string,"notes"?: string | null,"reference_no"?: string | null,"status"?: string,"to_account_id": string,"transfer_date": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "amount_paise"?: number,"business_id"?: string,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"from_account_id"?: string,"id"?: string,"notes"?: string | null,"reference_no"?: string | null,"status"?: string,"to_account_id"?: string,"transfer_date"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "account_transfers_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: false
+      referencedRelation: "businesses"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "account_transfers_business_id_from_account_id_fkey"
+      columns: ["business_id","from_account_id"]
+isOneToOne: false
+      referencedRelation: "account_balances"
+      referencedColumns: ["business_id","account_id"]
+    },{
+      foreignKeyName: "account_transfers_business_id_from_account_id_fkey"
+      columns: ["business_id","from_account_id"]
+isOneToOne: false
+      referencedRelation: "bank_accounts"
+      referencedColumns: ["business_id","id"]
+    },{
+      foreignKeyName: "account_transfers_business_id_to_account_id_fkey"
+      columns: ["business_id","to_account_id"]
+isOneToOne: false
+      referencedRelation: "account_balances"
+      referencedColumns: ["business_id","account_id"]
+    },{
+      foreignKeyName: "account_transfers_business_id_to_account_id_fkey"
+      columns: ["business_id","to_account_id"]
+isOneToOne: false
+      referencedRelation: "bank_accounts"
+      referencedColumns: ["business_id","id"]
+    }
+                  ]
+                },"audit_logs": {
                   Row: {
                     "action": string,"actor_id": string | null,"business_id": string,"created_at": string,"id": string,"new_data": Json | null,"old_data": Json | null,"record_id": string | null,"table_name": string
                   }
@@ -129,16 +173,42 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"credit_notes": {
+                },"credit_note_series": {
                   Row: {
-                    "business_id": string,"buyer_snapshot": NonNullable<Json>,"calculated_tax_paise": number | null,"cess_paise": number,"cgst_paise": number,"created_at": string,"created_by": string | null,"credit_note_date": string,"credit_note_number": string,"customer_id": string | null,"financial_year": string,"gst_registration_id": string | null,"has_tax_mismatch": boolean,"id": string,"igst_paise": number,"invoice_id": string | null,"mismatch_note": string | null,"order_id": string | null,"place_of_supply_state_code": string,"reason": string | null,"round_off_paise": number,"seller_snapshot": NonNullable<Json>,"selling_account_id": string | null,"sgst_paise": number,"source": string,"status": string,"taxable_paise": number,"total_paise": number,"updated_at": string
+                    "business_id": string,"created_at": string,"created_by": string | null,"financial_year": string,"gst_registration_id": string,"id": string,"is_active": boolean,"next_number": number,"padding": number,"prefix": string,"separator": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "business_id": string,"buyer_snapshot"?: NonNullable<Json>,"calculated_tax_paise"?: number | null,"cess_paise"?: number,"cgst_paise"?: number,"created_at"?: string,"created_by"?: string | null,"credit_note_date": string,"credit_note_number": string,"customer_id"?: string | null,"financial_year": string,"gst_registration_id"?: string | null,"has_tax_mismatch"?: boolean,"id"?: string,"igst_paise"?: number,"invoice_id"?: string | null,"mismatch_note"?: string | null,"order_id"?: string | null,"place_of_supply_state_code": string,"reason"?: string | null,"round_off_paise"?: number,"seller_snapshot"?: NonNullable<Json>,"selling_account_id"?: string | null,"sgst_paise"?: number,"source": string,"status"?: string,"taxable_paise"?: number,"total_paise"?: number,"updated_at"?: string
+                    "business_id": string,"created_at"?: string,"created_by"?: string | null,"financial_year": string,"gst_registration_id": string,"id"?: string,"is_active"?: boolean,"next_number"?: number,"padding"?: number,"prefix"?: string,"separator"?: string,"updated_at"?: string
                   }
                   Update: {
-                    "business_id"?: string,"buyer_snapshot"?: NonNullable<Json>,"calculated_tax_paise"?: number | null,"cess_paise"?: number,"cgst_paise"?: number,"created_at"?: string,"created_by"?: string | null,"credit_note_date"?: string,"credit_note_number"?: string,"customer_id"?: string | null,"financial_year"?: string,"gst_registration_id"?: string | null,"has_tax_mismatch"?: boolean,"id"?: string,"igst_paise"?: number,"invoice_id"?: string | null,"mismatch_note"?: string | null,"order_id"?: string | null,"place_of_supply_state_code"?: string,"reason"?: string | null,"round_off_paise"?: number,"seller_snapshot"?: NonNullable<Json>,"selling_account_id"?: string | null,"sgst_paise"?: number,"source"?: string,"status"?: string,"taxable_paise"?: number,"total_paise"?: number,"updated_at"?: string
+                    "business_id"?: string,"created_at"?: string,"created_by"?: string | null,"financial_year"?: string,"gst_registration_id"?: string,"id"?: string,"is_active"?: boolean,"next_number"?: number,"padding"?: number,"prefix"?: string,"separator"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "credit_note_series_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: false
+      referencedRelation: "businesses"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "credit_note_series_business_id_gst_registration_id_fkey"
+      columns: ["business_id","gst_registration_id"]
+isOneToOne: false
+      referencedRelation: "gst_registrations"
+      referencedColumns: ["business_id","id"]
+    }
+                  ]
+                },"credit_notes": {
+                  Row: {
+                    "business_id": string,"buyer_snapshot": NonNullable<Json>,"calculated_tax_paise": number | null,"cess_paise": number,"cgst_paise": number,"created_at": string,"created_by": string | null,"credit_note_date": string,"credit_note_number": string,"customer_id": string | null,"finalise_key": string | null,"financial_year": string,"gst_registration_id": string | null,"has_tax_mismatch": boolean,"id": string,"igst_paise": number,"invoice_id": string | null,"mismatch_note": string | null,"order_id": string | null,"place_of_supply_state_code": string,"prior_fy_warning": boolean,"reason": string | null,"return_id": string | null,"round_off_paise": number,"seller_snapshot": NonNullable<Json>,"selling_account_id": string | null,"settlement_mode": string,"sgst_paise": number,"source": string,"status": string,"taxable_paise": number,"total_paise": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "business_id": string,"buyer_snapshot"?: NonNullable<Json>,"calculated_tax_paise"?: number | null,"cess_paise"?: number,"cgst_paise"?: number,"created_at"?: string,"created_by"?: string | null,"credit_note_date": string,"credit_note_number": string,"customer_id"?: string | null,"finalise_key"?: string | null,"financial_year": string,"gst_registration_id"?: string | null,"has_tax_mismatch"?: boolean,"id"?: string,"igst_paise"?: number,"invoice_id"?: string | null,"mismatch_note"?: string | null,"order_id"?: string | null,"place_of_supply_state_code": string,"prior_fy_warning"?: boolean,"reason"?: string | null,"return_id"?: string | null,"round_off_paise"?: number,"seller_snapshot"?: NonNullable<Json>,"selling_account_id"?: string | null,"settlement_mode"?: string,"sgst_paise"?: number,"source": string,"status"?: string,"taxable_paise"?: number,"total_paise"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "business_id"?: string,"buyer_snapshot"?: NonNullable<Json>,"calculated_tax_paise"?: number | null,"cess_paise"?: number,"cgst_paise"?: number,"created_at"?: string,"created_by"?: string | null,"credit_note_date"?: string,"credit_note_number"?: string,"customer_id"?: string | null,"finalise_key"?: string | null,"financial_year"?: string,"gst_registration_id"?: string | null,"has_tax_mismatch"?: boolean,"id"?: string,"igst_paise"?: number,"invoice_id"?: string | null,"mismatch_note"?: string | null,"order_id"?: string | null,"place_of_supply_state_code"?: string,"prior_fy_warning"?: boolean,"reason"?: string | null,"return_id"?: string | null,"round_off_paise"?: number,"seller_snapshot"?: NonNullable<Json>,"selling_account_id"?: string | null,"settlement_mode"?: string,"sgst_paise"?: number,"source"?: string,"status"?: string,"taxable_paise"?: number,"total_paise"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -163,6 +233,12 @@ isOneToOne: false
       foreignKeyName: "credit_notes_business_id_invoice_id_fkey"
       columns: ["business_id","invoice_id"]
 isOneToOne: false
+      referencedRelation: "invoice_balances"
+      referencedColumns: ["business_id","invoice_id"]
+    },{
+      foreignKeyName: "credit_notes_business_id_invoice_id_fkey"
+      columns: ["business_id","invoice_id"]
+isOneToOne: false
       referencedRelation: "invoices"
       referencedColumns: ["business_id","id"]
     },{
@@ -176,6 +252,12 @@ isOneToOne: false
       columns: ["business_id","selling_account_id"]
 isOneToOne: false
       referencedRelation: "selling_accounts"
+      referencedColumns: ["business_id","id"]
+    },{
+      foreignKeyName: "credit_notes_business_return_fk"
+      columns: ["business_id","return_id"]
+isOneToOne: false
+      referencedRelation: "returns"
       referencedColumns: ["business_id","id"]
     },{
       foreignKeyName: "credit_notes_place_of_supply_state_code_fkey"
@@ -233,17 +315,23 @@ isOneToOne: false
                   ]
                 },"expenses": {
                   Row: {
-                    "bank_account_id": string | null,"bill_number": string | null,"business_id": string,"category_id": string,"cgst_paise": number,"created_at": string,"created_by": string | null,"description": string,"expense_date": string,"gst_registration_id": string | null,"id": string,"igst_paise": number,"notes": string | null,"sgst_paise": number,"status": string,"supplier_id": string | null,"taxable_paise": number,"total_paise": number,"updated_at": string,"vendor_name": string | null
+                    "bank_account_id": string | null,"bill_number": string | null,"business_id": string,"cancel_reason": string | null,"cancelled_at": string | null,"cancelled_by": string | null,"category_id": string,"cgst_paise": number,"created_at": string,"created_by": string | null,"description": string,"expense_date": string,"gst_registration_id": string | null,"id": string,"igst_paise": number,"notes": string | null,"payment_method": string | null,"sgst_paise": number,"status": string,"supplier_id": string | null,"taxable_paise": number,"total_paise": number,"updated_at": string,"vendor_name": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "bank_account_id"?: string | null,"bill_number"?: string | null,"business_id": string,"category_id": string,"cgst_paise"?: number,"created_at"?: string,"created_by"?: string | null,"description": string,"expense_date": string,"gst_registration_id"?: string | null,"id"?: string,"igst_paise"?: number,"notes"?: string | null,"sgst_paise"?: number,"status"?: string,"supplier_id"?: string | null,"taxable_paise"?: number,"total_paise"?: number,"updated_at"?: string,"vendor_name"?: string | null
+                    "bank_account_id"?: string | null,"bill_number"?: string | null,"business_id": string,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"category_id": string,"cgst_paise"?: number,"created_at"?: string,"created_by"?: string | null,"description": string,"expense_date": string,"gst_registration_id"?: string | null,"id"?: string,"igst_paise"?: number,"notes"?: string | null,"payment_method"?: string | null,"sgst_paise"?: number,"status"?: string,"supplier_id"?: string | null,"taxable_paise"?: number,"total_paise"?: number,"updated_at"?: string,"vendor_name"?: string | null
                   }
                   Update: {
-                    "bank_account_id"?: string | null,"bill_number"?: string | null,"business_id"?: string,"category_id"?: string,"cgst_paise"?: number,"created_at"?: string,"created_by"?: string | null,"description"?: string,"expense_date"?: string,"gst_registration_id"?: string | null,"id"?: string,"igst_paise"?: number,"notes"?: string | null,"sgst_paise"?: number,"status"?: string,"supplier_id"?: string | null,"taxable_paise"?: number,"total_paise"?: number,"updated_at"?: string,"vendor_name"?: string | null
+                    "bank_account_id"?: string | null,"bill_number"?: string | null,"business_id"?: string,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"category_id"?: string,"cgst_paise"?: number,"created_at"?: string,"created_by"?: string | null,"description"?: string,"expense_date"?: string,"gst_registration_id"?: string | null,"id"?: string,"igst_paise"?: number,"notes"?: string | null,"payment_method"?: string | null,"sgst_paise"?: number,"status"?: string,"supplier_id"?: string | null,"taxable_paise"?: number,"total_paise"?: number,"updated_at"?: string,"vendor_name"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "expenses_business_id_bank_account_id_fkey"
+      columns: ["business_id","bank_account_id"]
+isOneToOne: false
+      referencedRelation: "account_balances"
+      referencedColumns: ["business_id","account_id"]
+    },{
       foreignKeyName: "expenses_business_id_bank_account_id_fkey"
       columns: ["business_id","bank_account_id"]
 isOneToOne: false
@@ -383,6 +471,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "businesses"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invoice_items_business_id_invoice_id_fkey"
+      columns: ["business_id","invoice_id"]
+isOneToOne: false
+      referencedRelation: "invoice_balances"
+      referencedColumns: ["business_id","invoice_id"]
     },{
       foreignKeyName: "invoice_items_business_id_invoice_id_fkey"
       columns: ["business_id","invoice_id"]
@@ -607,6 +701,12 @@ isOneToOne: false
       foreignKeyName: "payment_allocations_business_id_invoice_id_fkey"
       columns: ["business_id","invoice_id"]
 isOneToOne: false
+      referencedRelation: "invoice_balances"
+      referencedColumns: ["business_id","invoice_id"]
+    },{
+      foreignKeyName: "payment_allocations_business_id_invoice_id_fkey"
+      columns: ["business_id","invoice_id"]
+isOneToOne: false
       referencedRelation: "invoices"
       referencedColumns: ["business_id","id"]
     },{
@@ -615,6 +715,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "payments"
       referencedColumns: ["business_id","id"]
+    },{
+      foreignKeyName: "payment_allocations_business_id_purchase_id_fkey"
+      columns: ["business_id","purchase_id"]
+isOneToOne: false
+      referencedRelation: "purchase_balances"
+      referencedColumns: ["business_id","purchase_id"]
     },{
       foreignKeyName: "payment_allocations_business_id_purchase_id_fkey"
       columns: ["business_id","purchase_id"]
@@ -631,17 +737,23 @@ isOneToOne: false
                   ]
                 },"payments": {
                   Row: {
-                    "amount_paise": number,"bank_account_id": string | null,"business_id": string,"created_at": string,"created_by": string | null,"customer_id": string | null,"direction": string,"id": string,"notes": string | null,"party_type": string,"payment_date": string,"payment_mode": string,"reference_no": string | null,"settlement_id": string | null,"supplier_id": string | null,"updated_at": string
+                    "amount_paise": number,"bank_account_id": string | null,"business_id": string,"cancel_reason": string | null,"cancelled_at": string | null,"cancelled_by": string | null,"created_at": string,"created_by": string | null,"customer_id": string | null,"direction": string,"id": string,"idempotency_key": string | null,"notes": string | null,"party_type": string,"payment_date": string,"payment_mode": string,"reference_no": string | null,"settlement_id": string | null,"status": string,"supplier_id": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_paise": number,"bank_account_id"?: string | null,"business_id": string,"created_at"?: string,"created_by"?: string | null,"customer_id"?: string | null,"direction": string,"id"?: string,"notes"?: string | null,"party_type": string,"payment_date": string,"payment_mode": string,"reference_no"?: string | null,"settlement_id"?: string | null,"supplier_id"?: string | null,"updated_at"?: string
+                    "amount_paise": number,"bank_account_id"?: string | null,"business_id": string,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"customer_id"?: string | null,"direction": string,"id"?: string,"idempotency_key"?: string | null,"notes"?: string | null,"party_type": string,"payment_date": string,"payment_mode": string,"reference_no"?: string | null,"settlement_id"?: string | null,"status"?: string,"supplier_id"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "amount_paise"?: number,"bank_account_id"?: string | null,"business_id"?: string,"created_at"?: string,"created_by"?: string | null,"customer_id"?: string | null,"direction"?: string,"id"?: string,"notes"?: string | null,"party_type"?: string,"payment_date"?: string,"payment_mode"?: string,"reference_no"?: string | null,"settlement_id"?: string | null,"supplier_id"?: string | null,"updated_at"?: string
+                    "amount_paise"?: number,"bank_account_id"?: string | null,"business_id"?: string,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"customer_id"?: string | null,"direction"?: string,"id"?: string,"idempotency_key"?: string | null,"notes"?: string | null,"party_type"?: string,"payment_date"?: string,"payment_mode"?: string,"reference_no"?: string | null,"settlement_id"?: string | null,"status"?: string,"supplier_id"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "payments_business_id_bank_account_id_fkey"
+      columns: ["business_id","bank_account_id"]
+isOneToOne: false
+      referencedRelation: "account_balances"
+      referencedColumns: ["business_id","account_id"]
+    },{
       foreignKeyName: "payments_business_id_bank_account_id_fkey"
       columns: ["business_id","bank_account_id"]
 isOneToOne: false
@@ -787,14 +899,14 @@ isOneToOne: false
                   ]
                 },"purchase_items": {
                   Row: {
-                    "business_id": string,"cess_paise": number,"cgst_paise": number,"created_at": string,"discount_paise": number,"hsn_code": string | null,"id": string,"igst_paise": number,"line_total_paise": number,"product_name": string,"purchase_id": string,"quantity": number,"sgst_paise": number,"tax_rate_bps": number,"tax_rate_id": string | null,"taxable_paise": number,"unit": string,"unit_price_paise": number,"updated_at": string,"variant_id": string | null
+                    "business_id": string,"cess_paise": number,"cgst_paise": number,"created_at": string,"discount_bps": number,"discount_paise": number,"hsn_code": string | null,"id": string,"igst_paise": number,"line_total_paise": number,"price_includes_gst": boolean,"product_name": string,"purchase_id": string,"quantity": number,"sgst_paise": number,"tax_rate_bps": number,"tax_rate_id": string | null,"taxable_paise": number,"unit": string,"unit_price_paise": number,"updated_at": string,"variant_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "business_id": string,"cess_paise"?: number,"cgst_paise"?: number,"created_at"?: string,"discount_paise"?: number,"hsn_code"?: string | null,"id"?: string,"igst_paise"?: number,"line_total_paise": number,"product_name": string,"purchase_id": string,"quantity": number,"sgst_paise"?: number,"tax_rate_bps": number,"tax_rate_id"?: string | null,"taxable_paise": number,"unit"?: string,"unit_price_paise": number,"updated_at"?: string,"variant_id"?: string | null
+                    "business_id": string,"cess_paise"?: number,"cgst_paise"?: number,"created_at"?: string,"discount_bps"?: number,"discount_paise"?: number,"hsn_code"?: string | null,"id"?: string,"igst_paise"?: number,"line_total_paise": number,"price_includes_gst"?: boolean,"product_name": string,"purchase_id": string,"quantity": number,"sgst_paise"?: number,"tax_rate_bps": number,"tax_rate_id"?: string | null,"taxable_paise": number,"unit"?: string,"unit_price_paise": number,"updated_at"?: string,"variant_id"?: string | null
                   }
                   Update: {
-                    "business_id"?: string,"cess_paise"?: number,"cgst_paise"?: number,"created_at"?: string,"discount_paise"?: number,"hsn_code"?: string | null,"id"?: string,"igst_paise"?: number,"line_total_paise"?: number,"product_name"?: string,"purchase_id"?: string,"quantity"?: number,"sgst_paise"?: number,"tax_rate_bps"?: number,"tax_rate_id"?: string | null,"taxable_paise"?: number,"unit"?: string,"unit_price_paise"?: number,"updated_at"?: string,"variant_id"?: string | null
+                    "business_id"?: string,"cess_paise"?: number,"cgst_paise"?: number,"created_at"?: string,"discount_bps"?: number,"discount_paise"?: number,"hsn_code"?: string | null,"id"?: string,"igst_paise"?: number,"line_total_paise"?: number,"price_includes_gst"?: boolean,"product_name"?: string,"purchase_id"?: string,"quantity"?: number,"sgst_paise"?: number,"tax_rate_bps"?: number,"tax_rate_id"?: string | null,"taxable_paise"?: number,"unit"?: string,"unit_price_paise"?: number,"updated_at"?: string,"variant_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -803,6 +915,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "businesses"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "purchase_items_business_id_purchase_id_fkey"
+      columns: ["business_id","purchase_id"]
+isOneToOne: false
+      referencedRelation: "purchase_balances"
+      referencedColumns: ["business_id","purchase_id"]
     },{
       foreignKeyName: "purchase_items_business_id_purchase_id_fkey"
       columns: ["business_id","purchase_id"]
@@ -825,14 +943,14 @@ isOneToOne: false
                   ]
                 },"purchases": {
                   Row: {
-                    "bill_date": string,"bill_number": string,"business_id": string,"cess_paise": number,"cgst_paise": number,"created_at": string,"created_by": string | null,"due_date": string | null,"gst_registration_id": string | null,"id": string,"igst_paise": number,"notes": string | null,"place_of_supply_state_code": string | null,"round_off_paise": number,"sgst_paise": number,"status": string,"supplier_id": string,"taxable_paise": number,"total_paise": number,"updated_at": string
+                    "bill_date": string,"bill_number": string,"business_id": string,"cancel_reason": string | null,"cancelled_at": string | null,"cancelled_by": string | null,"cess_paise": number,"cgst_paise": number,"created_at": string,"created_by": string | null,"discount_paise": number,"due_date": string | null,"finalise_key": string | null,"financial_year": string,"gst_registration_id": string | null,"id": string,"igst_paise": number,"input_tax_credit": string,"notes": string | null,"place_of_supply_state_code": string | null,"round_off_paise": number,"sgst_paise": number,"status": string,"stock_location_id": string | null,"supplier_id": string,"taxable_paise": number,"total_paise": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "bill_date": string,"bill_number": string,"business_id": string,"cess_paise"?: number,"cgst_paise"?: number,"created_at"?: string,"created_by"?: string | null,"due_date"?: string | null,"gst_registration_id"?: string | null,"id"?: string,"igst_paise"?: number,"notes"?: string | null,"place_of_supply_state_code"?: string | null,"round_off_paise"?: number,"sgst_paise"?: number,"status"?: string,"supplier_id": string,"taxable_paise"?: number,"total_paise"?: number,"updated_at"?: string
+                    "bill_date": string,"bill_number": string,"business_id": string,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"cess_paise"?: number,"cgst_paise"?: number,"created_at"?: string,"created_by"?: string | null,"discount_paise"?: number,"due_date"?: string | null,"finalise_key"?: string | null,"financial_year": string,"gst_registration_id"?: string | null,"id"?: string,"igst_paise"?: number,"input_tax_credit"?: string,"notes"?: string | null,"place_of_supply_state_code"?: string | null,"round_off_paise"?: number,"sgst_paise"?: number,"status"?: string,"stock_location_id"?: string | null,"supplier_id": string,"taxable_paise"?: number,"total_paise"?: number,"updated_at"?: string
                   }
                   Update: {
-                    "bill_date"?: string,"bill_number"?: string,"business_id"?: string,"cess_paise"?: number,"cgst_paise"?: number,"created_at"?: string,"created_by"?: string | null,"due_date"?: string | null,"gst_registration_id"?: string | null,"id"?: string,"igst_paise"?: number,"notes"?: string | null,"place_of_supply_state_code"?: string | null,"round_off_paise"?: number,"sgst_paise"?: number,"status"?: string,"supplier_id"?: string,"taxable_paise"?: number,"total_paise"?: number,"updated_at"?: string
+                    "bill_date"?: string,"bill_number"?: string,"business_id"?: string,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"cess_paise"?: number,"cgst_paise"?: number,"created_at"?: string,"created_by"?: string | null,"discount_paise"?: number,"due_date"?: string | null,"finalise_key"?: string | null,"financial_year"?: string,"gst_registration_id"?: string | null,"id"?: string,"igst_paise"?: number,"input_tax_credit"?: string,"notes"?: string | null,"place_of_supply_state_code"?: string | null,"round_off_paise"?: number,"sgst_paise"?: number,"status"?: string,"stock_location_id"?: string | null,"supplier_id"?: string,"taxable_paise"?: number,"total_paise"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -854,6 +972,12 @@ isOneToOne: false
       referencedRelation: "suppliers"
       referencedColumns: ["business_id","id"]
     },{
+      foreignKeyName: "purchases_business_stock_location_fk"
+      columns: ["business_id","stock_location_id"]
+isOneToOne: false
+      referencedRelation: "stock_locations"
+      referencedColumns: ["business_id","id"]
+    },{
       foreignKeyName: "purchases_place_of_supply_state_code_fkey"
       columns: ["place_of_supply_state_code"]
 isOneToOne: false
@@ -863,14 +987,14 @@ isOneToOne: false
                   ]
                 },"return_items": {
                   Row: {
-                    "business_id": string,"condition": string,"created_at": string,"id": string,"order_item_id": string | null,"quantity": number,"reason": string | null,"refund_amount_paise": number,"return_id": string,"updated_at": string,"variant_id": string | null
+                    "business_id": string,"condition": string,"created_at": string,"id": string,"invoice_item_id": string | null,"order_item_id": string | null,"quantity": number,"reason": string | null,"refund_amount_paise": number,"return_id": string,"updated_at": string,"variant_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "business_id": string,"condition": string,"created_at"?: string,"id"?: string,"order_item_id"?: string | null,"quantity": number,"reason"?: string | null,"refund_amount_paise"?: number,"return_id": string,"updated_at"?: string,"variant_id"?: string | null
+                    "business_id": string,"condition": string,"created_at"?: string,"id"?: string,"invoice_item_id"?: string | null,"order_item_id"?: string | null,"quantity": number,"reason"?: string | null,"refund_amount_paise"?: number,"return_id": string,"updated_at"?: string,"variant_id"?: string | null
                   }
                   Update: {
-                    "business_id"?: string,"condition"?: string,"created_at"?: string,"id"?: string,"order_item_id"?: string | null,"quantity"?: number,"reason"?: string | null,"refund_amount_paise"?: number,"return_id"?: string,"updated_at"?: string,"variant_id"?: string | null
+                    "business_id"?: string,"condition"?: string,"created_at"?: string,"id"?: string,"invoice_item_id"?: string | null,"order_item_id"?: string | null,"quantity"?: number,"reason"?: string | null,"refund_amount_paise"?: number,"return_id"?: string,"updated_at"?: string,"variant_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -896,6 +1020,12 @@ isOneToOne: false
       columns: ["business_id","variant_id"]
 isOneToOne: false
       referencedRelation: "product_variants"
+      referencedColumns: ["business_id","id"]
+    },{
+      foreignKeyName: "return_items_business_invoice_item_fk"
+      columns: ["business_id","invoice_item_id"]
+isOneToOne: false
+      referencedRelation: "invoice_items"
       referencedColumns: ["business_id","id"]
     }
                   ]
@@ -923,6 +1053,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "businesses"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "returns_business_id_invoice_id_fkey"
+      columns: ["business_id","invoice_id"]
+isOneToOne: false
+      referencedRelation: "invoice_balances"
+      referencedColumns: ["business_id","invoice_id"]
     },{
       foreignKeyName: "returns_business_id_invoice_id_fkey"
       columns: ["business_id","invoice_id"]
@@ -999,6 +1135,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "businesses"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "settlement_lines_business_id_invoice_id_fkey"
+      columns: ["business_id","invoice_id"]
+isOneToOne: false
+      referencedRelation: "invoice_balances"
+      referencedColumns: ["business_id","invoice_id"]
     },{
       foreignKeyName: "settlement_lines_business_id_invoice_id_fkey"
       columns: ["business_id","invoice_id"]
@@ -1153,6 +1295,88 @@ isOneToOne: false
       referencedColumns: ["business_id","id"]
     }
                   ]
+                },"supplier_return_items": {
+                  Row: {
+                    "business_id": string,"cgst_paise": number,"created_at": string,"id": string,"igst_paise": number,"line_total_paise": number,"purchase_item_id": string,"quantity": number,"sgst_paise": number,"supplier_return_id": string,"tax_rate_bps": number,"taxable_paise": number,"unit_price_paise": number,"updated_at": string,"variant_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "business_id": string,"cgst_paise"?: number,"created_at"?: string,"id"?: string,"igst_paise"?: number,"line_total_paise"?: number,"purchase_item_id": string,"quantity": number,"sgst_paise"?: number,"supplier_return_id": string,"tax_rate_bps": number,"taxable_paise"?: number,"unit_price_paise": number,"updated_at"?: string,"variant_id"?: string | null
+                  }
+                  Update: {
+                    "business_id"?: string,"cgst_paise"?: number,"created_at"?: string,"id"?: string,"igst_paise"?: number,"line_total_paise"?: number,"purchase_item_id"?: string,"quantity"?: number,"sgst_paise"?: number,"supplier_return_id"?: string,"tax_rate_bps"?: number,"taxable_paise"?: number,"unit_price_paise"?: number,"updated_at"?: string,"variant_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "supplier_return_items_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: false
+      referencedRelation: "businesses"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "supplier_return_items_business_id_purchase_item_id_fkey"
+      columns: ["business_id","purchase_item_id"]
+isOneToOne: false
+      referencedRelation: "purchase_items"
+      referencedColumns: ["business_id","id"]
+    },{
+      foreignKeyName: "supplier_return_items_business_id_supplier_return_id_fkey"
+      columns: ["business_id","supplier_return_id"]
+isOneToOne: false
+      referencedRelation: "supplier_returns"
+      referencedColumns: ["business_id","id"]
+    },{
+      foreignKeyName: "supplier_return_items_business_id_variant_id_fkey"
+      columns: ["business_id","variant_id"]
+isOneToOne: false
+      referencedRelation: "product_variants"
+      referencedColumns: ["business_id","id"]
+    }
+                  ]
+                },"supplier_returns": {
+                  Row: {
+                    "business_id": string,"cgst_paise": number,"created_at": string,"created_by": string | null,"id": string,"igst_paise": number,"purchase_id": string,"reason": string | null,"return_date": string,"round_off_paise": number,"sgst_paise": number,"status": string,"stock_location_id": string,"supplier_id": string,"taxable_paise": number,"total_paise": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "business_id": string,"cgst_paise"?: number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"igst_paise"?: number,"purchase_id": string,"reason"?: string | null,"return_date": string,"round_off_paise"?: number,"sgst_paise"?: number,"status"?: string,"stock_location_id": string,"supplier_id": string,"taxable_paise"?: number,"total_paise"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "business_id"?: string,"cgst_paise"?: number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"igst_paise"?: number,"purchase_id"?: string,"reason"?: string | null,"return_date"?: string,"round_off_paise"?: number,"sgst_paise"?: number,"status"?: string,"stock_location_id"?: string,"supplier_id"?: string,"taxable_paise"?: number,"total_paise"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "supplier_returns_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: false
+      referencedRelation: "businesses"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "supplier_returns_business_id_purchase_id_fkey"
+      columns: ["business_id","purchase_id"]
+isOneToOne: false
+      referencedRelation: "purchase_balances"
+      referencedColumns: ["business_id","purchase_id"]
+    },{
+      foreignKeyName: "supplier_returns_business_id_purchase_id_fkey"
+      columns: ["business_id","purchase_id"]
+isOneToOne: false
+      referencedRelation: "purchases"
+      referencedColumns: ["business_id","id"]
+    },{
+      foreignKeyName: "supplier_returns_business_id_stock_location_id_fkey"
+      columns: ["business_id","stock_location_id"]
+isOneToOne: false
+      referencedRelation: "stock_locations"
+      referencedColumns: ["business_id","id"]
+    },{
+      foreignKeyName: "supplier_returns_business_id_supplier_id_fkey"
+      columns: ["business_id","supplier_id"]
+isOneToOne: false
+      referencedRelation: "suppliers"
+      referencedColumns: ["business_id","id"]
+    }
+                  ]
                 },"suppliers": {
                   Row: {
                     "address_line1": string | null,"address_line2": string | null,"business_id": string,"city": string | null,"contact_name": string | null,"created_at": string,"created_by": string | null,"email": string | null,"gstin": string | null,"id": string,"is_active": boolean,"name": string,"phone": string | null,"pincode": string | null,"state_code": string | null,"updated_at": string
@@ -1210,7 +1434,67 @@ isOneToOne: false
                 }
           }
           Views: {
-            "stock_balances": {
+            "account_balances": {
+                  Row: {
+                    "account_id": string,"account_name": string,"account_number": string | null,"account_type": string,"balance_paise": number | null,"bank_name": string | null,"business_id": string,"ifsc_code": string | null,"is_active": boolean,"is_default": boolean,"opening_balance_paise": number,"upi_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                           "account_id"?: string | null,"account_name"?: string | null,"account_number"?: string | null,"account_type"?: string | null,"balance_paise"?: never,"bank_name"?: string | null,"business_id"?: string | null,"ifsc_code"?: string | null,"is_active"?: boolean | null,"is_default"?: boolean | null,"opening_balance_paise"?: number | null,"upi_id"?: string | null
+                         }
+                        Update: {
+                           "account_id"?: string | null,"account_name"?: string | null,"account_number"?: string | null,"account_type"?: string | null,"balance_paise"?: never,"bank_name"?: string | null,"business_id"?: string | null,"ifsc_code"?: string | null,"is_active"?: boolean | null,"is_default"?: boolean | null,"opening_balance_paise"?: number | null,"upi_id"?: string | null
+                         }
+                        Relationships: [
+                    {
+      foreignKeyName: "bank_accounts_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: false
+      referencedRelation: "businesses"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"invoice_balances": {
+                  Row: {
+                    "business_id": string,"credited_paise": number,"due_paise": number | null,"invoice_id": string,"paid_paise": number,"total_paise": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                           "business_id"?: string | null,"credited_paise"?: never,"due_paise"?: never,"invoice_id"?: string | null,"paid_paise"?: never,"total_paise"?: number | null
+                         }
+                        Update: {
+                           "business_id"?: string | null,"credited_paise"?: never,"due_paise"?: never,"invoice_id"?: string | null,"paid_paise"?: never,"total_paise"?: number | null
+                         }
+                        Relationships: [
+                    {
+      foreignKeyName: "invoices_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: false
+      referencedRelation: "businesses"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"purchase_balances": {
+                  Row: {
+                    "business_id": string,"due_paise": number | null,"paid_paise": number,"purchase_id": string,"returned_paise": number,"total_paise": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                           "business_id"?: string | null,"due_paise"?: never,"paid_paise"?: never,"purchase_id"?: string | null,"returned_paise"?: never,"total_paise"?: number | null
+                         }
+                        Update: {
+                           "business_id"?: string | null,"due_paise"?: never,"paid_paise"?: never,"purchase_id"?: string | null,"returned_paise"?: never,"total_paise"?: number | null
+                         }
+                        Relationships: [
+                    {
+      foreignKeyName: "purchases_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: false
+      referencedRelation: "businesses"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"stock_balances": {
                   Row: {
                     "business_id": string,"damaged_qty": number,"location_id": string,"sellable_qty": number,"total_qty": number,"variant_id": string
                   }
@@ -1242,11 +1526,26 @@ isOneToOne: false
             "cancel_invoice":
 { Args: { "p_invoice_id": string,"p_reason": string }; Returns: Json
                            },
+"cancel_purchase":
+{ Args: { "p_purchase_id": string,"p_reason": string }; Returns: Json
+                           },
 "create_business":
 { Args: { "p_default_state_code"?: string,"p_email"?: string,"p_enrolment_no"?: string,"p_legal_name"?: string,"p_name": string,"p_phone"?: string }; Returns: string
                            },
+"create_direct_return":
+{ Args: { "p_invoice_id": string,"p_items": Json,"p_notes"?: string,"p_return_date": string,"p_return_type": string }; Returns: string
+                           },
+"create_supplier_return":
+{ Args: { "p_items": Json,"p_purchase_id": string,"p_reason": string,"p_return_date": string }; Returns: string
+                           },
 "finalise_invoice":
 { Args: { "p_finalise_key"?: string,"p_invoice_id": string }; Returns: Json
+                           },
+"finalise_purchase":
+{ Args: { "p_finalise_key"?: string,"p_purchase_id": string }; Returns: Json
+                           },
+"issue_credit_note_from_return":
+{ Args: { "p_credit_note_date": string,"p_finalise_key"?: string,"p_return_id": string,"p_settlement_mode"?: string }; Returns: Json
                            },
 "next_invoice_number":
 { Args: { "p_series_id": string }; Returns: string
