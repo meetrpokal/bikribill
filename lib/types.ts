@@ -18,6 +18,7 @@ export type MenuKey =
   | 'returns'
   | 'imports'
   | 'statements'
+  | 'gst_reports'
   | 'reports'
   | 'settings';
 

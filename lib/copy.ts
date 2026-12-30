@@ -62,6 +62,7 @@ export const COPY = {
     returns: 'Returns',
     imports: 'Imports',
     statements: 'Statements',
+    gst_reports: 'GST Reports',
     reports: 'Reports',
     settings: 'Settings',
   } satisfies Record<MenuKey, string>,

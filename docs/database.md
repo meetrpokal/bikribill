@@ -154,3 +154,5 @@ All schema changes live in `supabase/migrations/`:
 8. `20261230000200_step5_purchases_payments_returns_cn.sql`
 9. `20261230000300_step5_remediation_atomic_rpcs.sql`
 10. `20261230000400_step6_meesho_marketplace_import.sql`
+
+> **Step 7 (GST Reports & Compliance)** adds **zero** new tables or migrations — all 9 GST reports are derived live from existing RLS-protected tables (see `docs/gst-reports.md`).

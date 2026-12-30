@@ -12,6 +12,7 @@ import {
   CreditCard,
   FileText,
   Home,
+  Landmark,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -61,6 +62,7 @@ const NAV_ITEMS: Array<{ key: MenuKey; href: string; icon: typeof LayoutDashboar
   { key: 'returns', href: '/app/returns', icon: RotateCcw },
   { key: 'imports', href: '/app/imports', icon: Upload },
   { key: 'statements', href: '/app/statements', icon: ScrollText },
+  { key: 'gst_reports', href: '/app/gst-reports', icon: Landmark },
   { key: 'reports', href: '/app/reports', icon: BarChart3 },
   { key: 'settings', href: '/app/settings', icon: Settings },
 ];
