@@ -121,7 +121,11 @@ erDiagram
   - `public.transfer_stock(...)` — atomic two-sided stock transfer (`transfer_out` + `transfer_in`) under row lock.
   - `public.record_stock_movement(...)` — safe manual stock entry (`opening`, `add`, `reduce` with reason, `mark_damaged`) under row lock.
   - `public.finalise_invoice(invoice_id, finalise_key)` — atomic, idempotent invoice finalisation: computes totals on the server in whole paise using dated `tax_rates`, locks variants to prevent overselling, assigns the next invoice number, saves seller/buyer/bank snapshots (without giving `staff` access to `bank_accounts`), deducts stock, and locks the invoice.
-  - `public.cancel_invoice(invoice_id, reason)` — `owner`/`admin` only; keeps original invoice number, marks `cancelled` with reason, and inserts opposite stock movements.
+  - `public.cancel_invoice(invoice_id, reason)` — `owner`/`admin` only; blocked if active payments exist; keeps original invoice number, marks `cancelled` with reason, and inserts opposite stock movements.
+  - `public.finalise_purchase(...)`, `public.cancel_purchase(...)`, `public.create_supplier_return(...)` — atomic supplier billing, stock addition, cancellation guard (blocks if stock sold), and supplier returns.
+  - `public.create_direct_return(...)`, `public.issue_credit_note_from_return(...)` — row-locked returns (good→sellable, damaged→damaged) and credit notes using original invoice prices/GST rates with exact partial-return round-off cap.
+- **Derived balance views (`security_invoker = true`)**:
+  - `account_balances`, `invoice_balances`, `purchase_balances`, `stock_balances`.
 
 ## Migrations
 
@@ -133,3 +137,4 @@ All schema changes live in `supabase/migrations/`:
 5. `20261229000500_authenticated_table_grants.sql`
 6. `20261229000600_onboarding_and_settings.sql`
 7. `20261230000100_step4_catalog_stock_and_invoicing.sql`
+8. `20261230000200_step5_purchases_payments_returns_cn.sql`

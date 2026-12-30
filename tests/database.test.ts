@@ -873,6 +873,17 @@ describe.skipIf(!DB_URL)('Step 2: Supabase database, RLS, and business rules', {
       );
       const paymentId = payRes.rows[0]!.id;
 
+      // Use a ₹1,500 invoice so 60,000 paise is valid for the invoice, testing the ₹1,000 payment limit.
+      const bigInvRes = await setupClient.query<{ id: string }>(
+        `INSERT INTO public.invoices (
+           business_id, gst_registration_id, customer_id, source, status, invoice_number,
+           financial_year, invoice_date, place_of_supply_state_code, total_paise
+         ) VALUES ($1, $2, $3, 'bikribill', 'final', 'BB/26-27/0999', '26-27', '2026-12-28', '27', 150000)
+         RETURNING id`,
+        [biz.businessId, biz.gstRegId, biz.customerId]
+      );
+      const bigInvoiceId = bigInvRes.rows[0]!.id;
+
       // Two concurrent allocations of 60,000 each against a 100,000 payment -> only ONE may succeed
       const results = await Promise.allSettled([
         (async () => {
@@ -880,7 +891,7 @@ describe.skipIf(!DB_URL)('Step 2: Supabase database, RLS, and business rules', {
           await c1.query(
             `INSERT INTO public.payment_allocations (business_id, payment_id, invoice_id, amount_paise)
              VALUES ($1, $2, $3, 60000)`,
-            [biz.businessId, paymentId, biz.invoiceId]
+            [biz.businessId, paymentId, bigInvoiceId]
           );
           await c1.query('COMMIT');
         })(),
@@ -889,7 +900,7 @@ describe.skipIf(!DB_URL)('Step 2: Supabase database, RLS, and business rules', {
           await c2.query(
             `INSERT INTO public.payment_allocations (business_id, payment_id, invoice_id, amount_paise)
              VALUES ($1, $2, $3, 60000)`,
-            [biz.businessId, paymentId, biz.invoiceId]
+            [biz.businessId, paymentId, bigInvoiceId]
           );
           await c2.query('COMMIT');
         })(),
