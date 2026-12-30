@@ -118,6 +118,10 @@ erDiagram
   - `public.create_business(...)` — creates the business and makes the current user its `owner` in one transaction.
   - `public.setup_business(...)` — atomic onboarding RPC that creates the business, owner member, GST registration, selling accounts, default stock location, and first invoice series in one transaction (with `idempotency_key` so double-clicks never create two businesses).
   - `public.next_invoice_number(series_id)` — concurrency-safe invoice numbering (≤ 16 chars) verifying active membership and role.
+  - `public.transfer_stock(...)` — atomic two-sided stock transfer (`transfer_out` + `transfer_in`) under row lock.
+  - `public.record_stock_movement(...)` — safe manual stock entry (`opening`, `add`, `reduce` with reason, `mark_damaged`) under row lock.
+  - `public.finalise_invoice(invoice_id, finalise_key)` — atomic, idempotent invoice finalisation: computes totals on the server in whole paise using dated `tax_rates`, locks variants to prevent overselling, assigns the next invoice number, saves seller/buyer/bank snapshots (without giving `staff` access to `bank_accounts`), deducts stock, and locks the invoice.
+  - `public.cancel_invoice(invoice_id, reason)` — `owner`/`admin` only; keeps original invoice number, marks `cancelled` with reason, and inserts opposite stock movements.
 
 ## Migrations
 
@@ -128,3 +132,4 @@ All schema changes live in `supabase/migrations/`:
 4. `20261229000400_rls_functions_and_storage.sql`
 5. `20261229000500_authenticated_table_grants.sql`
 6. `20261229000600_onboarding_and_settings.sql`
+7. `20261230000100_step4_catalog_stock_and_invoicing.sql`

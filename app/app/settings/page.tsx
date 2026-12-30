@@ -10,6 +10,7 @@ export default async function SettingsPage() {
   const businessId = workspace.activeBusiness.id;
   const role = workspace.activeBusiness.role;
   const canEdit = role === 'owner' || role === 'admin';
+  const canViewBank = role === 'owner' || role === 'admin' || role === 'accountant';
 
   const supabase = await createClient();
 
@@ -24,6 +25,7 @@ export default async function SettingsPage() {
     { data: states },
     { data: platforms },
     { data: invoiceSeriesRefs },
+    bankRes,
   ] = await Promise.all([
     supabase
       .from('businesses')
@@ -67,6 +69,13 @@ export default async function SettingsPage() {
       .select('invoice_series_id')
       .eq('business_id', businessId)
       .not('invoice_series_id', 'is', null),
+    canViewBank
+      ? supabase
+          .from('bank_accounts')
+          .select('id, account_name, bank_name, account_number, ifsc_code, branch, upi_id, is_default, is_active')
+          .eq('business_id', businessId)
+          .order('is_default', { ascending: false })
+      : Promise.resolve({ data: [] }),
   ]);
 
   const lockedSeriesIds = new Set(
@@ -129,6 +138,8 @@ export default async function SettingsPage() {
         }}
         states={states ?? []}
         platforms={platforms ?? []}
+        bankAccounts={canViewBank ? (bankRes.data ?? []) : []}
+        canViewBank={canViewBank}
       />
     </div>
   );

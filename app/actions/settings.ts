@@ -291,3 +291,69 @@ export async function updateProfileAction(formData: FormData): Promise<SettingsA
     return { ok: false, error: err instanceof Error ? err.message : 'Could not update profile.' };
   }
 }
+
+export async function addBankAccountAction(formData: FormData): Promise<SettingsActionResult> {
+  try {
+    const { businessId, userId } = await requireEditableBusiness();
+    const accountName = String(formData.get('accountName') ?? '').trim();
+    const bankName = String(formData.get('bankName') ?? '').trim();
+    const accountNumber = String(formData.get('accountNumber') ?? '').trim();
+    const ifscCode = String(formData.get('ifscCode') ?? '').trim().toUpperCase();
+    const branch = String(formData.get('branch') ?? '').trim();
+    const upiId = String(formData.get('upiId') ?? '').trim();
+    const isDefault = formData.get('isDefault') === 'on';
+
+    if (!accountName) return { ok: false, error: 'Account name is required.' };
+
+    const supabase = await createClient();
+    if (isDefault) {
+      await supabase
+        .from('bank_accounts')
+        .update({ is_default: false })
+        .eq('business_id', businessId)
+        .eq('is_default', true);
+    }
+
+    const { error } = await supabase.from('bank_accounts').insert({
+      business_id: businessId,
+      account_name: accountName,
+      bank_name: bankName || null,
+      account_number: accountNumber || null,
+      ifsc_code: ifscCode || null,
+      branch: branch || null,
+      upi_id: upiId || null,
+      account_type: 'bank',
+      is_default: isDefault,
+      is_active: true,
+      created_by: userId,
+    });
+
+    if (error) return { ok: false, error: error.message };
+    revalidatePath('/app/settings');
+    return { ok: true, message: 'Bank account saved.' };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Could not save bank account.' };
+  }
+}
+
+export async function setDefaultBankAccountAction(bankId: string): Promise<SettingsActionResult> {
+  try {
+    const { businessId } = await requireEditableBusiness();
+    const supabase = await createClient();
+    await supabase
+      .from('bank_accounts')
+      .update({ is_default: false })
+      .eq('business_id', businessId)
+      .eq('is_default', true);
+    const { error } = await supabase
+      .from('bank_accounts')
+      .update({ is_default: true })
+      .eq('id', bankId)
+      .eq('business_id', businessId);
+    if (error) return { ok: false, error: error.message };
+    revalidatePath('/app/settings');
+    return { ok: true, message: 'Default bank account updated.' };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Could not update default bank account.' };
+  }
+}

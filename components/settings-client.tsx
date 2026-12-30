@@ -2,9 +2,11 @@
 
 import { useState, useTransition } from 'react';
 import {
+  addBankAccountAction,
   addGstRegistrationAction,
   addSellingAccountAction,
   addStockLocationAction,
+  setDefaultBankAccountAction,
   toggleGstActiveAction,
   toggleSellingAccountActiveAction,
   updateBusinessDetailsAction,
@@ -29,7 +31,7 @@ import { COPY } from '@/lib/copy';
 import { formatInvoiceNumberPreview } from '@/lib/validation';
 import { cn } from '@/lib/utils';
 
-type TabKey = 'business' | 'gst' | 'accounts' | 'invoiceSeries' | 'locations' | 'team' | 'profile';
+type TabKey = 'business' | 'gst' | 'accounts' | 'invoiceSeries' | 'locations' | 'bank' | 'team' | 'profile';
 
 export interface SettingsStateOption {
   code: string;
@@ -109,14 +111,28 @@ export interface SettingsProfileData {
   phone: string;
 }
 
+export interface SettingsBankRow {
+  id: string;
+  account_name: string;
+  bank_name: string | null;
+  account_number: string | null;
+  ifsc_code: string | null;
+  branch: string | null;
+  upi_id: string | null;
+  is_default: boolean;
+  is_active: boolean;
+}
+
 interface SettingsClientProps {
   role: MemberRole;
   canEdit: boolean;
+  canViewBank: boolean;
   business: SettingsBusinessData;
   gstRegs: SettingsGstRow[];
   accounts: SettingsAccountRow[];
   seriesList: SettingsSeriesRow[];
   locations: SettingsLocationRow[];
+  bankAccounts: SettingsBankRow[];
   members: SettingsMemberRow[];
   profile: SettingsProfileData;
   states: SettingsStateOption[];
@@ -125,11 +141,13 @@ interface SettingsClientProps {
 
 export function SettingsClient({
   canEdit,
+  canViewBank,
   business,
   gstRegs,
   accounts,
   seriesList,
   locations,
+  bankAccounts,
   members,
   profile,
   states,
@@ -160,6 +178,7 @@ export function SettingsClient({
     { key: 'accounts', label: COPY.settings.tabs.accounts },
     { key: 'invoiceSeries', label: COPY.settings.tabs.invoiceSeries },
     { key: 'locations', label: COPY.settings.tabs.locations },
+    ...(canViewBank ? [{ key: 'bank' as const, label: 'Bank details' }] : []),
     { key: 'team', label: COPY.settings.tabs.team },
     { key: 'profile', label: COPY.settings.tabs.profile },
   ];
@@ -704,6 +723,118 @@ export function SettingsClient({
                   <div className="sm:col-span-2">
                     <Button type="submit" disabled={pending}>
                       {COPY.settings.locations.addButton}
+                    </Button>
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+          ) : null}
+        </div>
+      ) : null}
+
+      {activeTab === 'bank' && canViewBank ? (
+        <div className="space-y-4">
+          <Card className="overflow-hidden">
+            <CardHeader>
+              <CardTitle>{COPY.settings.bank.heading}</CardTitle>
+              <CardDescription>{COPY.settings.bank.subtitle}</CardDescription>
+            </CardHeader>
+            {bankAccounts.length === 0 ? (
+              <p className="text-muted-foreground px-6 pb-6 text-sm">No bank account added yet.</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Account</TableHead>
+                    <TableHead>Bank / IFSC</TableHead>
+                    <TableHead>UPI</TableHead>
+                    <TableHead>Status</TableHead>
+                    {canEdit ? <TableHead className="text-right">Action</TableHead> : null}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {bankAccounts.map((ba) => (
+                    <TableRow key={ba.id}>
+                      <TableCell className="whitespace-nowrap">
+                        <p className="font-medium">{ba.account_name}</p>
+                        <p className="text-muted-foreground font-mono text-xs">{ba.account_number ?? '—'}</p>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-xs">
+                        {ba.bank_name ?? '—'} {ba.ifsc_code ? `(${ba.ifsc_code})` : ''}
+                      </TableCell>
+                      <TableCell className="text-xs whitespace-nowrap">{ba.upi_id ?? '—'}</TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {ba.is_default ? <Badge variant="paid">{COPY.settings.bank.defaultBadge}</Badge> : '—'}
+                      </TableCell>
+                      {canEdit ? (
+                        <TableCell className="text-right whitespace-nowrap">
+                          {!ba.is_default ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={pending}
+                              onClick={() =>
+                                startTransition(async () =>
+                                  showResult(await setDefaultBankAccountAction(ba.id))
+                                )
+                              }
+                            >
+                              {COPY.settings.bank.setDefault}
+                            </Button>
+                          ) : null}
+                        </TableCell>
+                      ) : null}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </Card>
+
+          {canEdit ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>{COPY.settings.bank.addButton}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <form
+                  action={(fd) => {
+                    startTransition(async () => showResult(await addBankAccountAction(fd)));
+                  }}
+                  className="grid gap-4 sm:grid-cols-2"
+                >
+                  <div className="space-y-1.5">
+                    <Label htmlFor="bk-acc-name">{COPY.settings.bank.accountNameLabel}</Label>
+                    <Input id="bk-acc-name" name="accountName" required />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="bk-name">{COPY.settings.bank.bankNameLabel}</Label>
+                    <Input id="bk-name" name="bankName" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="bk-num">{COPY.settings.bank.accountNumberLabel}</Label>
+                    <Input id="bk-num" name="accountNumber" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="bk-ifsc">{COPY.settings.bank.ifscLabel}</Label>
+                    <Input id="bk-ifsc" name="ifscCode" className="font-mono uppercase" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="bk-branch">{COPY.settings.bank.branchLabel}</Label>
+                    <Input id="bk-branch" name="branch" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="bk-upi">{COPY.settings.bank.upiLabel}</Label>
+                    <Input id="bk-upi" name="upiId" />
+                  </div>
+                  <label className="flex items-center gap-2 text-sm sm:col-span-2">
+                    <input type="checkbox" name="isDefault" defaultChecked={bankAccounts.length === 0} />
+                    <span>Use as default bank account on new invoices</span>
+                  </label>
+                  <div className="sm:col-span-2">
+                    <Button type="submit" disabled={pending}>
+                      {COPY.settings.bank.addButton}
                     </Button>
                   </div>
                 </form>
