@@ -367,14 +367,14 @@ isOneToOne: false
                   ]
                 },"invoice_items": {
                   Row: {
-                    "business_id": string,"cess_paise": number,"cgst_paise": number,"created_at": string,"discount_paise": number,"hsn_code": string | null,"id": string,"igst_paise": number,"invoice_id": string,"line_total_paise": number,"order_item_id": string | null,"product_name": string,"quantity": number,"sgst_paise": number,"tax_rate_bps": number,"tax_rate_id": string | null,"taxable_paise": number,"unit": string,"unit_price_paise": number,"updated_at": string,"variant_id": string | null,"variant_label": string | null
+                    "business_id": string,"cess_paise": number,"cgst_paise": number,"created_at": string,"discount_bps": number,"discount_paise": number,"hsn_code": string | null,"id": string,"igst_paise": number,"invoice_id": string,"line_total_paise": number,"order_item_id": string | null,"price_includes_gst": boolean,"product_name": string,"quantity": number,"sgst_paise": number,"tax_rate_bps": number,"tax_rate_id": string | null,"taxable_paise": number,"unit": string,"unit_price_paise": number,"updated_at": string,"variant_id": string | null,"variant_label": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "business_id": string,"cess_paise"?: number,"cgst_paise"?: number,"created_at"?: string,"discount_paise"?: number,"hsn_code"?: string | null,"id"?: string,"igst_paise"?: number,"invoice_id": string,"line_total_paise": number,"order_item_id"?: string | null,"product_name": string,"quantity": number,"sgst_paise"?: number,"tax_rate_bps": number,"tax_rate_id"?: string | null,"taxable_paise": number,"unit"?: string,"unit_price_paise": number,"updated_at"?: string,"variant_id"?: string | null,"variant_label"?: string | null
+                    "business_id": string,"cess_paise"?: number,"cgst_paise"?: number,"created_at"?: string,"discount_bps"?: number,"discount_paise"?: number,"hsn_code"?: string | null,"id"?: string,"igst_paise"?: number,"invoice_id": string,"line_total_paise": number,"order_item_id"?: string | null,"price_includes_gst"?: boolean,"product_name": string,"quantity": number,"sgst_paise"?: number,"tax_rate_bps": number,"tax_rate_id"?: string | null,"taxable_paise": number,"unit"?: string,"unit_price_paise": number,"updated_at"?: string,"variant_id"?: string | null,"variant_label"?: string | null
                   }
                   Update: {
-                    "business_id"?: string,"cess_paise"?: number,"cgst_paise"?: number,"created_at"?: string,"discount_paise"?: number,"hsn_code"?: string | null,"id"?: string,"igst_paise"?: number,"invoice_id"?: string,"line_total_paise"?: number,"order_item_id"?: string | null,"product_name"?: string,"quantity"?: number,"sgst_paise"?: number,"tax_rate_bps"?: number,"tax_rate_id"?: string | null,"taxable_paise"?: number,"unit"?: string,"unit_price_paise"?: number,"updated_at"?: string,"variant_id"?: string | null,"variant_label"?: string | null
+                    "business_id"?: string,"cess_paise"?: number,"cgst_paise"?: number,"created_at"?: string,"discount_bps"?: number,"discount_paise"?: number,"hsn_code"?: string | null,"id"?: string,"igst_paise"?: number,"invoice_id"?: string,"line_total_paise"?: number,"order_item_id"?: string | null,"price_includes_gst"?: boolean,"product_name"?: string,"quantity"?: number,"sgst_paise"?: number,"tax_rate_bps"?: number,"tax_rate_id"?: string | null,"taxable_paise"?: number,"unit"?: string,"unit_price_paise"?: number,"updated_at"?: string,"variant_id"?: string | null,"variant_label"?: string | null
                   }
                   Relationships: [
                     {
@@ -437,14 +437,14 @@ isOneToOne: false
                   ]
                 },"invoices": {
                   Row: {
-                    "business_id": string,"buyer_snapshot": NonNullable<Json>,"calculated_tax_paise": number | null,"cancel_reason": string | null,"cancelled_at": string | null,"cancelled_by": string | null,"cess_paise": number,"cgst_paise": number,"created_at": string,"created_by": string | null,"customer_id": string | null,"due_date": string | null,"financial_year": string,"gst_registration_id": string | null,"has_tax_mismatch": boolean,"id": string,"igst_paise": number,"invoice_date": string,"invoice_number": string,"invoice_series_id": string | null,"is_reverse_charge": boolean,"mismatch_note": string | null,"notes": string | null,"order_id": string | null,"place_of_supply_state_code": string,"round_off_paise": number,"seller_snapshot": NonNullable<Json>,"selling_account_id": string | null,"sgst_paise": number,"source": string,"status": string,"taxable_paise": number,"total_paise": number,"updated_at": string
+                    "bank_snapshot": NonNullable<Json>,"business_id": string,"buyer_snapshot": NonNullable<Json>,"calculated_tax_paise": number | null,"cancel_reason": string | null,"cancelled_at": string | null,"cancelled_by": string | null,"cess_paise": number,"cgst_paise": number,"created_at": string,"created_by": string | null,"customer_id": string | null,"discount_paise": number,"document_title": string,"due_date": string | null,"finalise_key": string | null,"financial_year": string,"gst_registration_id": string | null,"has_tax_mismatch": boolean,"id": string,"igst_paise": number,"invoice_date": string,"invoice_number": string,"invoice_series_id": string | null,"is_reverse_charge": boolean,"mismatch_note": string | null,"notes": string | null,"order_id": string | null,"place_of_supply_state_code": string,"platform_code": string,"round_off_paise": number,"seller_snapshot": NonNullable<Json>,"selling_account_id": string | null,"sgst_paise": number,"source": string,"status": string,"stock_location_id": string | null,"taxable_paise": number,"total_paise": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "business_id": string,"buyer_snapshot"?: NonNullable<Json>,"calculated_tax_paise"?: number | null,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"cess_paise"?: number,"cgst_paise"?: number,"created_at"?: string,"created_by"?: string | null,"customer_id"?: string | null,"due_date"?: string | null,"financial_year": string,"gst_registration_id"?: string | null,"has_tax_mismatch"?: boolean,"id"?: string,"igst_paise"?: number,"invoice_date": string,"invoice_number": string,"invoice_series_id"?: string | null,"is_reverse_charge"?: boolean,"mismatch_note"?: string | null,"notes"?: string | null,"order_id"?: string | null,"place_of_supply_state_code": string,"round_off_paise"?: number,"seller_snapshot"?: NonNullable<Json>,"selling_account_id"?: string | null,"sgst_paise"?: number,"source": string,"status"?: string,"taxable_paise"?: number,"total_paise"?: number,"updated_at"?: string
+                    "bank_snapshot"?: NonNullable<Json>,"business_id": string,"buyer_snapshot"?: NonNullable<Json>,"calculated_tax_paise"?: number | null,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"cess_paise"?: number,"cgst_paise"?: number,"created_at"?: string,"created_by"?: string | null,"customer_id"?: string | null,"discount_paise"?: number,"document_title"?: string,"due_date"?: string | null,"finalise_key"?: string | null,"financial_year": string,"gst_registration_id"?: string | null,"has_tax_mismatch"?: boolean,"id"?: string,"igst_paise"?: number,"invoice_date": string,"invoice_number": string,"invoice_series_id"?: string | null,"is_reverse_charge"?: boolean,"mismatch_note"?: string | null,"notes"?: string | null,"order_id"?: string | null,"place_of_supply_state_code": string,"platform_code"?: string,"round_off_paise"?: number,"seller_snapshot"?: NonNullable<Json>,"selling_account_id"?: string | null,"sgst_paise"?: number,"source": string,"status"?: string,"stock_location_id"?: string | null,"taxable_paise"?: number,"total_paise"?: number,"updated_at"?: string
                   }
                   Update: {
-                    "business_id"?: string,"buyer_snapshot"?: NonNullable<Json>,"calculated_tax_paise"?: number | null,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"cess_paise"?: number,"cgst_paise"?: number,"created_at"?: string,"created_by"?: string | null,"customer_id"?: string | null,"due_date"?: string | null,"financial_year"?: string,"gst_registration_id"?: string | null,"has_tax_mismatch"?: boolean,"id"?: string,"igst_paise"?: number,"invoice_date"?: string,"invoice_number"?: string,"invoice_series_id"?: string | null,"is_reverse_charge"?: boolean,"mismatch_note"?: string | null,"notes"?: string | null,"order_id"?: string | null,"place_of_supply_state_code"?: string,"round_off_paise"?: number,"seller_snapshot"?: NonNullable<Json>,"selling_account_id"?: string | null,"sgst_paise"?: number,"source"?: string,"status"?: string,"taxable_paise"?: number,"total_paise"?: number,"updated_at"?: string
+                    "bank_snapshot"?: NonNullable<Json>,"business_id"?: string,"buyer_snapshot"?: NonNullable<Json>,"calculated_tax_paise"?: number | null,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"cess_paise"?: number,"cgst_paise"?: number,"created_at"?: string,"created_by"?: string | null,"customer_id"?: string | null,"discount_paise"?: number,"document_title"?: string,"due_date"?: string | null,"finalise_key"?: string | null,"financial_year"?: string,"gst_registration_id"?: string | null,"has_tax_mismatch"?: boolean,"id"?: string,"igst_paise"?: number,"invoice_date"?: string,"invoice_number"?: string,"invoice_series_id"?: string | null,"is_reverse_charge"?: boolean,"mismatch_note"?: string | null,"notes"?: string | null,"order_id"?: string | null,"place_of_supply_state_code"?: string,"platform_code"?: string,"round_off_paise"?: number,"seller_snapshot"?: NonNullable<Json>,"selling_account_id"?: string | null,"sgst_paise"?: number,"source"?: string,"status"?: string,"stock_location_id"?: string | null,"taxable_paise"?: number,"total_paise"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -484,10 +484,22 @@ isOneToOne: false
       referencedRelation: "selling_accounts"
       referencedColumns: ["business_id","id"]
     },{
+      foreignKeyName: "invoices_business_stock_location_fk"
+      columns: ["business_id","stock_location_id"]
+isOneToOne: false
+      referencedRelation: "stock_locations"
+      referencedColumns: ["business_id","id"]
+    },{
       foreignKeyName: "invoices_place_of_supply_state_code_fkey"
       columns: ["place_of_supply_state_code"]
 isOneToOne: false
       referencedRelation: "states"
+      referencedColumns: ["code"]
+    },{
+      foreignKeyName: "invoices_platform_code_fkey"
+      columns: ["platform_code"]
+isOneToOne: false
+      referencedRelation: "platforms"
       referencedColumns: ["code"]
     }
                   ]
@@ -709,14 +721,14 @@ isOneToOne: false
                   ]
                 },"product_variants": {
                   Row: {
-                    "barcode": string | null,"business_id": string,"capacity": string | null,"colour": string | null,"created_at": string,"created_by": string | null,"id": string,"is_active": boolean,"low_stock_level": number,"product_id": string,"purchase_price_paise": number,"selling_price_paise": number,"size": string | null,"sku": string,"updated_at": string,"variant_label": string | null
+                    "barcode": string | null,"business_id": string,"capacity": string | null,"colour": string | null,"created_at": string,"created_by": string | null,"id": string,"is_active": boolean,"low_stock_level": number,"product_id": string,"purchase_price_includes_gst": boolean,"purchase_price_paise": number,"selling_price_includes_gst": boolean,"selling_price_paise": number,"size": string | null,"sku": string,"updated_at": string,"variant_label": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "barcode"?: string | null,"business_id": string,"capacity"?: string | null,"colour"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"is_active"?: boolean,"low_stock_level"?: number,"product_id": string,"purchase_price_paise"?: number,"selling_price_paise"?: number,"size"?: string | null,"sku": string,"updated_at"?: string,"variant_label"?: string | null
+                    "barcode"?: string | null,"business_id": string,"capacity"?: string | null,"colour"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"is_active"?: boolean,"low_stock_level"?: number,"product_id": string,"purchase_price_includes_gst"?: boolean,"purchase_price_paise"?: number,"selling_price_includes_gst"?: boolean,"selling_price_paise"?: number,"size"?: string | null,"sku": string,"updated_at"?: string,"variant_label"?: string | null
                   }
                   Update: {
-                    "barcode"?: string | null,"business_id"?: string,"capacity"?: string | null,"colour"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"is_active"?: boolean,"low_stock_level"?: number,"product_id"?: string,"purchase_price_paise"?: number,"selling_price_paise"?: number,"size"?: string | null,"sku"?: string,"updated_at"?: string,"variant_label"?: string | null
+                    "barcode"?: string | null,"business_id"?: string,"capacity"?: string | null,"colour"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"is_active"?: boolean,"low_stock_level"?: number,"product_id"?: string,"purchase_price_includes_gst"?: boolean,"purchase_price_paise"?: number,"selling_price_includes_gst"?: boolean,"selling_price_paise"?: number,"size"?: string | null,"sku"?: string,"updated_at"?: string,"variant_label"?: string | null
                   }
                   Relationships: [
                     {
@@ -1227,14 +1239,26 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "create_business":
+            "cancel_invoice":
+{ Args: { "p_invoice_id": string,"p_reason": string }; Returns: Json
+                           },
+"create_business":
 { Args: { "p_default_state_code"?: string,"p_email"?: string,"p_enrolment_no"?: string,"p_legal_name"?: string,"p_name": string,"p_phone"?: string }; Returns: string
+                           },
+"finalise_invoice":
+{ Args: { "p_finalise_key"?: string,"p_invoice_id": string }; Returns: Json
                            },
 "next_invoice_number":
 { Args: { "p_series_id": string }; Returns: string
                            },
+"record_stock_movement":
+{ Args: { "p_action": string,"p_business_id": string,"p_location_id": string,"p_notes"?: string,"p_quantity": number,"p_variant_id": string }; Returns: string
+                           },
 "setup_business":
 { Args: { "p_address_line1": string,"p_address_line2": string,"p_city": string,"p_enrolment_no": string,"p_gstin": string,"p_has_gstin": boolean,"p_idempotency_key"?: string,"p_invoice_prefix": string,"p_legal_name": string,"p_name": string,"p_phone": string,"p_pincode": string,"p_selling_accounts": Json,"p_state_code": string }; Returns: string
+                           },
+"transfer_stock":
+{ Args: { "p_business_id": string,"p_from_location_id": string,"p_notes"?: string,"p_quantity": number,"p_to_location_id": string,"p_variant_id": string }; Returns: undefined
                            }
           }
           Enums: {

@@ -314,3 +314,143 @@ export function amountInWordsINR(paise: number): string {
   }
   return `${prefix}Rupees ${rupeeWords} and ${paiseWords} Paise Only`;
 }
+
+export interface DirectLineInput {
+  quantityMilli: number; // quantity * 1000 (e.g. 2 => 2000, 1.5 => 1500)
+  unitPricePaise: number;
+  taxRateBps: number;
+  priceIncludesGst: boolean;
+  discountBps?: number;
+  discountPaise?: number;
+  isSameState: boolean;
+  hasGstin: boolean;
+}
+
+export interface DirectLineResult {
+  grossPaise: number;
+  discountPaise: number;
+  taxablePaise: number;
+  cgstPaise: number;
+  sgstPaise: number;
+  igstPaise: number;
+  taxTotalPaise: number;
+  lineTotalPaise: number;
+}
+
+/**
+ * Exact integer-paise calculation for Step 4 direct invoices:
+ * - Business without GSTIN charges zero tax.
+ * - Discount is applied before tax.
+ * - Supports both GST-exclusive and GST-inclusive unit prices.
+ * - Uses BigInt arithmetic (never floating-point).
+ */
+export function calculateDirectInvoiceLine(input: DirectLineInput): DirectLineResult {
+  assertSafeInteger(input.quantityMilli, 'quantityMilli');
+  assertSafeInteger(input.unitPricePaise, 'unitPricePaise');
+  assertSafeInteger(input.taxRateBps, 'taxRateBps');
+
+  const rateBps = input.hasGstin ? BigInt(input.taxRateBps) : 0n;
+  const grossBig = roundHalfAwayFromZero(
+    BigInt(input.quantityMilli) * BigInt(input.unitPricePaise),
+    1000n
+  );
+
+  let discountBig = 0n;
+  if (input.discountBps && input.discountBps > 0) {
+    assertSafeInteger(input.discountBps, 'discountBps');
+    discountBig = roundHalfAwayFromZero(grossBig * BigInt(input.discountBps), 10000n);
+  } else if (input.discountPaise && input.discountPaise > 0) {
+    assertSafeInteger(input.discountPaise, 'discountPaise');
+    discountBig = BigInt(input.discountPaise);
+    if (discountBig > grossBig) discountBig = grossBig;
+  }
+
+  const afterDiscount = grossBig > discountBig ? grossBig - discountBig : 0n;
+  let taxableBig = afterDiscount;
+  let cgstBig = 0n;
+  let sgstBig = 0n;
+  let igstBig = 0n;
+
+  if (input.priceIncludesGst && rateBps > 0n) {
+    taxableBig = roundHalfAwayFromZero(afterDiscount * 10000n, 10000n + rateBps);
+    const totalTax = afterDiscount - taxableBig;
+    if (input.isSameState) {
+      cgstBig = roundHalfAwayFromZero(totalTax, 2n);
+      sgstBig = totalTax - cgstBig;
+    } else {
+      igstBig = totalTax;
+    }
+  } else if (rateBps > 0n) {
+    if (input.isSameState) {
+      cgstBig = roundHalfAwayFromZero(taxableBig * rateBps, 20000n);
+      sgstBig = cgstBig;
+    } else {
+      igstBig = roundHalfAwayFromZero(taxableBig * rateBps, 10000n);
+    }
+  }
+
+  const taxTotalBig = cgstBig + sgstBig + igstBig;
+  const lineTotalBig = taxableBig + taxTotalBig;
+
+  return {
+    grossPaise: Number(grossBig),
+    discountPaise: Number(discountBig),
+    taxablePaise: Number(taxableBig),
+    cgstPaise: Number(cgstBig),
+    sgstPaise: Number(sgstBig),
+    igstPaise: Number(igstBig),
+    taxTotalPaise: Number(taxTotalBig),
+    lineTotalPaise: Number(lineTotalBig),
+  };
+}
+
+export function getInvoiceDocumentTitle(hasGstin: boolean, taxRateBpsList: number[]): 'Tax Invoice' | 'Bill of Supply' | 'Invoice' {
+  if (!hasGstin) return 'Invoice';
+  if (taxRateBpsList.every((bps) => bps === 0)) return 'Bill of Supply';
+  return 'Tax Invoice';
+}
+
+export function calculateDirectInvoiceTotals(
+  items: DirectLineInput[]
+): {
+  lines: DirectLineResult[];
+  discountPaise: number;
+  taxablePaise: number;
+  cgstPaise: number;
+  sgstPaise: number;
+  igstPaise: number;
+  taxTotalPaise: number;
+  subtotalBeforeRoundOffPaise: number;
+  roundOffPaise: number;
+  grandTotalPaise: number;
+  documentTitle: 'Tax Invoice' | 'Bill of Supply' | 'Invoice';
+} {
+  const lines = items.map(calculateDirectInvoiceLine);
+  const discountPaise = lines.reduce((s, l) => s + l.discountPaise, 0);
+  const taxablePaise = lines.reduce((s, l) => s + l.taxablePaise, 0);
+  const cgstPaise = lines.reduce((s, l) => s + l.cgstPaise, 0);
+  const sgstPaise = lines.reduce((s, l) => s + l.sgstPaise, 0);
+  const igstPaise = lines.reduce((s, l) => s + l.igstPaise, 0);
+  const taxTotalPaise = cgstPaise + sgstPaise + igstPaise;
+  const subtotalBeforeRoundOffPaise = taxablePaise + taxTotalPaise;
+  const { roundOffPaise, grandTotalPaise } = calculateRoundOff(subtotalBeforeRoundOffPaise);
+  const hasGstin = items[0]?.hasGstin ?? true;
+  const documentTitle = getInvoiceDocumentTitle(
+    hasGstin,
+    items.map((i) => (i.hasGstin ? i.taxRateBps : 0))
+  );
+
+  return {
+    lines,
+    discountPaise,
+    taxablePaise,
+    cgstPaise,
+    sgstPaise,
+    igstPaise,
+    taxTotalPaise,
+    subtotalBeforeRoundOffPaise,
+    roundOffPaise,
+    grandTotalPaise,
+    documentTitle,
+  };
+}
