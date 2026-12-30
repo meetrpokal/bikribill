@@ -45,8 +45,9 @@ This document explains how BikriBill stores business data in Supabase PostgreSQL
 - `returns`, `return_items` — `customer_return` or `rto`, with item condition (`good`, `damaged`, `missing`).
 
 ### 5. Imports & payouts
-- `import_batches`, `import_rows` — Uploaded report metadata, SHA-256 hash, original JSON rows, duplicate status, and linked records.
-- `settlements`, `settlement_lines` — Marketplace payout breakdown: sales − returns − commission − shipping − fees − GST on fees − TCS − TDS ± adjustments.
+- `import_column_mappings` — Saved reusable header-to-canonical field mappings per business, platform, and report type.
+- `import_batches`, `import_rows` — Uploaded report metadata, SHA-256 hash, original JSON rows, duplicate/manual-review/error status, suggested corrections, reversal metadata, and linked records.
+- `settlements`, `settlement_lines` — Marketplace payout breakdown (sales − returns − commission − shipping − fees − GST on fees − TCS − TDS ± adjustments), signed negative payout support, expected vs reported reconciliation mismatch flags, and unmatched line tracking. Kept strictly separate from customer `payments`.
 
 ### 6. Money & audit
 - `suppliers`, `purchases`, `purchase_items` — Purchase bills from suppliers (duplicate bill check per supplier + FY, ITC `yes`/`no`/`ask_ca`).
@@ -110,7 +111,7 @@ erDiagram
 
 ## Security Summary
 
-- **Row Level Security (RLS)** is enabled on all **41** base tables in `public`. All **5** derived views (`stock_balances`, `account_balances`, `invoice_balances`, `purchase_balances`, `credit_note_refund_balances`) use `security_invoker = true`.
+- **Row Level Security (RLS)** is enabled on all **42** base tables in `public`. All **5** derived views (`stock_balances`, `account_balances`, `invoice_balances`, `purchase_balances`, `credit_note_refund_balances`) use `security_invoker = true`.
 - **`anon` (logged-out visitors)**: zero access to all tables, views, RPCs, and storage (including shared lists).
 - **Private helper schema (`private`)**: houses `SECURITY DEFINER` helpers with fixed `search_path = ''` and minimal `EXECUTE` grants.
 - **Role access**:
@@ -119,7 +120,7 @@ erDiagram
   - `staff`: products, variants, listings, stock (append-only), customers, orders, invoices (cannot cancel `final` invoices), returns, and reading their own membership row. Blocked from `settlements`, `bank_accounts`, `expenses`, `payments`, `purchases`, `suppliers`, `import_batches`/`import_rows`, other members, and `audit_logs`.
   - `accountant`: read-only on business records (except `audit_logs`), plus adding `payments`, `payment_allocations`, refunds, `expenses`, `credit_notes`, and importing files/batches.
 - **Private storage bucket (`marketplace-reports`)**: files live under `<business_id>/...`; accessible only to `owner`, `admin`, and `accountant`.
-- **Safe RPCs (17 functions in `public`)**:
+- **Safe RPCs (21 functions in `public`)**:
   - `public.create_business(...)` — creates the business and makes the current user its `owner` in one transaction.
   - `public.setup_business(...)` — atomic onboarding RPC that creates the business, owner member, GST registration, selling accounts, default stock location, and first invoice series in one transaction (with `idempotency_key` so double-clicks never create two businesses).
   - `public.next_invoice_number(series_id)` — concurrency-safe invoice numbering (≤ 16 chars) verifying active membership and role.
@@ -130,6 +131,7 @@ erDiagram
   - `public.record_payment_with_allocations(...)` — atomic payment + allocation transaction with idempotency key and account/bill ownership checks.
   - `public.record_credit_note_refund(...)` — atomic customer cash/bank refund against a `refund`-mode credit note (supports partial/full, blocks over-refund and duplicates).
   - `public.create_direct_return(...)`, `public.issue_credit_note_from_return(...)` — concurrency-safe returns (good → sellable, damaged → damaged) and locked credit note issuance with exact final round-off reconciliation.
+  - `public.import_meesho_sales_batch(...)`, `public.import_meesho_returns_batch(...)`, `public.import_meesho_settlements_batch(...)`, `public.reverse_import_batch(...)` — advisory-locked, duplicate-proof Meesho marketplace imports (preserving reported amounts, routing cancelled orders away from stock, splitting good vs damaged returns, supporting negative net payouts without creating customer payments) and owner/admin compensating reversals.
   - `public.transfer_stock(...)` — atomic two-sided stock transfer (`transfer_out` + `transfer_in`) under row lock.
   - `public.record_stock_movement(...)` — safe manual stock entry (`opening`, `add`, `reduce` with reason, `mark_damaged`) under row lock.
   - `public.finalise_invoice(invoice_id, finalise_key)` — atomic, idempotent invoice finalisation: computes totals on the server in whole paise using dated `tax_rates`, locks variants to prevent overselling, assigns the next invoice number, saves seller/buyer/bank snapshots (without giving `staff` access to `bank_accounts`), deducts stock, and locks the invoice.
@@ -150,3 +152,5 @@ All schema changes live in `supabase/migrations/`:
 6. `20261229000600_onboarding_and_settings.sql`
 7. `20261230000100_step4_catalog_stock_and_invoicing.sql`
 8. `20261230000200_step5_purchases_payments_returns_cn.sql`
+9. `20261230000300_step5_remediation_atomic_rpcs.sql`
+10. `20261230000400_step6_meesho_marketplace_import.sql`

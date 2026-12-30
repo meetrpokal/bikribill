@@ -1,0 +1,4 @@
+﻿order_id,sub_order_id,order_date,dispatch_date,sku,product_name,quantity,unit_price,discount,taxable_value,gst_rate_percent,gst_amount,customer_state,order_status,tracking_id
+MSH-TEST-1001,MSH-TEST-1001-1,2026-12-01,2026-12-02,AJ-ER-001,Pearl Drop Earrings,2,249.0,0.0,422.03,5,21.1,Gujarat,Delivered,TRK-TEST-001
+MSH-TEST-1002,MSH-TEST-1002-1,2026-12-03,2026-12-04,AJ-CH-002,Gold Plated Chain,1,599.0,50.0,523.81,5,26.19,Maharashtra,Delivered,TRK-TEST-002
+MSH-TEST-1003,MSH-TEST-1003-1,2026-12-05,2026-12-06,AJ-ER-001,Pearl Drop Earrings,1,249.0,0.0,236.19,5,12.81,Gujarat,Cancelled,

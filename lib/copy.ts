@@ -60,6 +60,7 @@ export const COPY = {
     payments: 'Payments',
     expenses: 'Expenses',
     returns: 'Returns',
+    imports: 'Imports',
     statements: 'Statements',
     reports: 'Reports',
     settings: 'Settings',

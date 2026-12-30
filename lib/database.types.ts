@@ -397,14 +397,14 @@ isOneToOne: false
                   ]
                 },"import_batches": {
                   Row: {
-                    "business_id": string,"created_at": string,"duplicate_rows": number,"error_rows": number,"file_hash": string,"file_name": string,"id": string,"inserted_rows": number,"period_end": string | null,"period_start": string | null,"platform_code": string,"report_type": string,"selling_account_id": string | null,"status": string,"storage_path": string | null,"total_rows": number,"updated_at": string,"uploaded_by": string | null
+                    "business_id": string,"column_map_used": NonNullable<Json>,"created_at": string,"duplicate_rows": number,"error_rows": number,"file_hash": string,"file_name": string,"id": string,"idempotency_key": string | null,"inserted_rows": number,"manual_review_rows": number,"period_end": string | null,"period_start": string | null,"platform_code": string,"report_type": string,"reversal_reason": string | null,"reversed_at": string | null,"reversed_by": string | null,"selling_account_id": string | null,"skipped_rows": number,"status": string,"storage_path": string | null,"summary": NonNullable<Json>,"total_rows": number,"updated_at": string,"uploaded_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "business_id": string,"created_at"?: string,"duplicate_rows"?: number,"error_rows"?: number,"file_hash": string,"file_name": string,"id"?: string,"inserted_rows"?: number,"period_end"?: string | null,"period_start"?: string | null,"platform_code": string,"report_type": string,"selling_account_id"?: string | null,"status"?: string,"storage_path"?: string | null,"total_rows"?: number,"updated_at"?: string,"uploaded_by"?: string | null
+                    "business_id": string,"column_map_used"?: NonNullable<Json>,"created_at"?: string,"duplicate_rows"?: number,"error_rows"?: number,"file_hash": string,"file_name": string,"id"?: string,"idempotency_key"?: string | null,"inserted_rows"?: number,"manual_review_rows"?: number,"period_end"?: string | null,"period_start"?: string | null,"platform_code": string,"report_type": string,"reversal_reason"?: string | null,"reversed_at"?: string | null,"reversed_by"?: string | null,"selling_account_id"?: string | null,"skipped_rows"?: number,"status"?: string,"storage_path"?: string | null,"summary"?: NonNullable<Json>,"total_rows"?: number,"updated_at"?: string,"uploaded_by"?: string | null
                   }
                   Update: {
-                    "business_id"?: string,"created_at"?: string,"duplicate_rows"?: number,"error_rows"?: number,"file_hash"?: string,"file_name"?: string,"id"?: string,"inserted_rows"?: number,"period_end"?: string | null,"period_start"?: string | null,"platform_code"?: string,"report_type"?: string,"selling_account_id"?: string | null,"status"?: string,"storage_path"?: string | null,"total_rows"?: number,"updated_at"?: string,"uploaded_by"?: string | null
+                    "business_id"?: string,"column_map_used"?: NonNullable<Json>,"created_at"?: string,"duplicate_rows"?: number,"error_rows"?: number,"file_hash"?: string,"file_name"?: string,"id"?: string,"idempotency_key"?: string | null,"inserted_rows"?: number,"manual_review_rows"?: number,"period_end"?: string | null,"period_start"?: string | null,"platform_code"?: string,"report_type"?: string,"reversal_reason"?: string | null,"reversed_at"?: string | null,"reversed_by"?: string | null,"selling_account_id"?: string | null,"skipped_rows"?: number,"status"?: string,"storage_path"?: string | null,"summary"?: NonNullable<Json>,"total_rows"?: number,"updated_at"?: string,"uploaded_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -427,16 +427,42 @@ isOneToOne: false
       referencedColumns: ["code"]
     }
                   ]
-                },"import_rows": {
+                },"import_column_mappings": {
                   Row: {
-                    "business_id": string,"created_at": string,"document_number": string | null,"error_message": string | null,"id": string,"import_batch_id": string,"linked_entity_id": string | null,"linked_entity_type": string | null,"platform_order_item_id": string | null,"raw_data": NonNullable<Json>,"row_number": number,"selling_account_id": string | null,"status": string,"transaction_type": string,"updated_at": string
+                    "business_id": string,"column_map": NonNullable<Json>,"created_at": string,"created_by": string | null,"id": string,"mapping_name": string,"platform_code": string,"report_type": string,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "business_id": string,"created_at"?: string,"document_number"?: string | null,"error_message"?: string | null,"id"?: string,"import_batch_id": string,"linked_entity_id"?: string | null,"linked_entity_type"?: string | null,"platform_order_item_id"?: string | null,"raw_data": NonNullable<Json>,"row_number": number,"selling_account_id"?: string | null,"status"?: string,"transaction_type": string,"updated_at"?: string
+                    "business_id": string,"column_map"?: NonNullable<Json>,"created_at"?: string,"created_by"?: string | null,"id"?: string,"mapping_name"?: string,"platform_code": string,"report_type": string,"updated_at"?: string
                   }
                   Update: {
-                    "business_id"?: string,"created_at"?: string,"document_number"?: string | null,"error_message"?: string | null,"id"?: string,"import_batch_id"?: string,"linked_entity_id"?: string | null,"linked_entity_type"?: string | null,"platform_order_item_id"?: string | null,"raw_data"?: NonNullable<Json>,"row_number"?: number,"selling_account_id"?: string | null,"status"?: string,"transaction_type"?: string,"updated_at"?: string
+                    "business_id"?: string,"column_map"?: NonNullable<Json>,"created_at"?: string,"created_by"?: string | null,"id"?: string,"mapping_name"?: string,"platform_code"?: string,"report_type"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "import_column_mappings_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: false
+      referencedRelation: "businesses"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "import_column_mappings_platform_code_fkey"
+      columns: ["platform_code"]
+isOneToOne: false
+      referencedRelation: "platforms"
+      referencedColumns: ["code"]
+    }
+                  ]
+                },"import_rows": {
+                  Row: {
+                    "business_id": string,"created_at": string,"document_number": string | null,"error_message": string | null,"id": string,"import_batch_id": string,"linked_entity_id": string | null,"linked_entity_type": string | null,"platform_order_item_id": string | null,"raw_data": NonNullable<Json>,"row_number": number,"selling_account_id": string | null,"status": string,"suggested_fix": string | null,"transaction_type": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "business_id": string,"created_at"?: string,"document_number"?: string | null,"error_message"?: string | null,"id"?: string,"import_batch_id": string,"linked_entity_id"?: string | null,"linked_entity_type"?: string | null,"platform_order_item_id"?: string | null,"raw_data": NonNullable<Json>,"row_number": number,"selling_account_id"?: string | null,"status"?: string,"suggested_fix"?: string | null,"transaction_type": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "business_id"?: string,"created_at"?: string,"document_number"?: string | null,"error_message"?: string | null,"id"?: string,"import_batch_id"?: string,"linked_entity_id"?: string | null,"linked_entity_type"?: string | null,"platform_order_item_id"?: string | null,"raw_data"?: NonNullable<Json>,"row_number"?: number,"selling_account_id"?: string | null,"status"?: string,"suggested_fix"?: string | null,"transaction_type"?: string,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1137,14 +1163,14 @@ isOneToOne: false
                   ]
                 },"settlement_lines": {
                   Row: {
-                    "amount_paise": number,"business_id": string,"created_at": string,"credit_note_id": string | null,"description": string | null,"id": string,"invoice_id": string | null,"line_type": string,"occurred_on": string | null,"order_id": string | null,"order_item_id": string | null,"reference_code": string | null,"settlement_id": string,"tcs_rate_id": string | null,"updated_at": string
+                    "amount_paise": number,"business_id": string,"created_at": string,"credit_note_id": string | null,"description": string | null,"external_ref": string | null,"id": string,"invoice_id": string | null,"is_matched": boolean,"line_type": string,"occurred_on": string | null,"order_id": string | null,"order_item_id": string | null,"reference_code": string | null,"settlement_id": string,"tcs_rate_id": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_paise": number,"business_id": string,"created_at"?: string,"credit_note_id"?: string | null,"description"?: string | null,"id"?: string,"invoice_id"?: string | null,"line_type": string,"occurred_on"?: string | null,"order_id"?: string | null,"order_item_id"?: string | null,"reference_code"?: string | null,"settlement_id": string,"tcs_rate_id"?: string | null,"updated_at"?: string
+                    "amount_paise": number,"business_id": string,"created_at"?: string,"credit_note_id"?: string | null,"description"?: string | null,"external_ref"?: string | null,"id"?: string,"invoice_id"?: string | null,"is_matched"?: boolean,"line_type": string,"occurred_on"?: string | null,"order_id"?: string | null,"order_item_id"?: string | null,"reference_code"?: string | null,"settlement_id": string,"tcs_rate_id"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "amount_paise"?: number,"business_id"?: string,"created_at"?: string,"credit_note_id"?: string | null,"description"?: string | null,"id"?: string,"invoice_id"?: string | null,"line_type"?: string,"occurred_on"?: string | null,"order_id"?: string | null,"order_item_id"?: string | null,"reference_code"?: string | null,"settlement_id"?: string,"tcs_rate_id"?: string | null,"updated_at"?: string
+                    "amount_paise"?: number,"business_id"?: string,"created_at"?: string,"credit_note_id"?: string | null,"description"?: string | null,"external_ref"?: string | null,"id"?: string,"invoice_id"?: string | null,"is_matched"?: boolean,"line_type"?: string,"occurred_on"?: string | null,"order_id"?: string | null,"order_item_id"?: string | null,"reference_code"?: string | null,"settlement_id"?: string,"tcs_rate_id"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1205,14 +1231,14 @@ isOneToOne: false
                   ]
                 },"settlements": {
                   Row: {
-                    "adjustments_paise": number,"business_id": string,"commission_paise": number,"created_at": string,"created_by": string | null,"gross_sales_paise": number,"gst_on_fees_paise": number,"id": string,"import_batch_id": string | null,"net_payout_paise": number,"notes": string | null,"other_fees_paise": number,"payout_date": string | null,"period_end": string,"period_start": string,"platform_code": string,"returns_paise": number,"selling_account_id": string,"settlement_ref": string,"shipping_paise": number,"status": string,"tcs_paise": number,"tds_paise": number,"updated_at": string
+                    "adjustments_paise": number,"business_id": string,"commission_paise": number,"created_at": string,"created_by": string | null,"expected_net_payout_paise": number,"gross_sales_paise": number,"gst_on_fees_paise": number,"has_reconciliation_mismatch": boolean,"id": string,"import_batch_id": string | null,"net_payout_paise": number,"notes": string | null,"other_fees_paise": number,"payout_date": string | null,"payout_reference": string | null,"period_end": string,"period_start": string,"platform_code": string,"reconciliation_diff_paise": number,"returns_paise": number,"reversal_reason": string | null,"reversed_at": string | null,"reversed_by": string | null,"selling_account_id": string,"settlement_ref": string,"shipping_paise": number,"status": string,"tcs_paise": number,"tds_paise": number,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "adjustments_paise"?: number,"business_id": string,"commission_paise"?: number,"created_at"?: string,"created_by"?: string | null,"gross_sales_paise"?: number,"gst_on_fees_paise"?: number,"id"?: string,"import_batch_id"?: string | null,"net_payout_paise"?: number,"notes"?: string | null,"other_fees_paise"?: number,"payout_date"?: string | null,"period_end": string,"period_start": string,"platform_code": string,"returns_paise"?: number,"selling_account_id": string,"settlement_ref": string,"shipping_paise"?: number,"status"?: string,"tcs_paise"?: number,"tds_paise"?: number,"updated_at"?: string
+                    "adjustments_paise"?: number,"business_id": string,"commission_paise"?: number,"created_at"?: string,"created_by"?: string | null,"expected_net_payout_paise"?: number,"gross_sales_paise"?: number,"gst_on_fees_paise"?: number,"has_reconciliation_mismatch"?: boolean,"id"?: string,"import_batch_id"?: string | null,"net_payout_paise"?: number,"notes"?: string | null,"other_fees_paise"?: number,"payout_date"?: string | null,"payout_reference"?: string | null,"period_end": string,"period_start": string,"platform_code": string,"reconciliation_diff_paise"?: number,"returns_paise"?: number,"reversal_reason"?: string | null,"reversed_at"?: string | null,"reversed_by"?: string | null,"selling_account_id": string,"settlement_ref": string,"shipping_paise"?: number,"status"?: string,"tcs_paise"?: number,"tds_paise"?: number,"updated_at"?: string
                   }
                   Update: {
-                    "adjustments_paise"?: number,"business_id"?: string,"commission_paise"?: number,"created_at"?: string,"created_by"?: string | null,"gross_sales_paise"?: number,"gst_on_fees_paise"?: number,"id"?: string,"import_batch_id"?: string | null,"net_payout_paise"?: number,"notes"?: string | null,"other_fees_paise"?: number,"payout_date"?: string | null,"period_end"?: string,"period_start"?: string,"platform_code"?: string,"returns_paise"?: number,"selling_account_id"?: string,"settlement_ref"?: string,"shipping_paise"?: number,"status"?: string,"tcs_paise"?: number,"tds_paise"?: number,"updated_at"?: string
+                    "adjustments_paise"?: number,"business_id"?: string,"commission_paise"?: number,"created_at"?: string,"created_by"?: string | null,"expected_net_payout_paise"?: number,"gross_sales_paise"?: number,"gst_on_fees_paise"?: number,"has_reconciliation_mismatch"?: boolean,"id"?: string,"import_batch_id"?: string | null,"net_payout_paise"?: number,"notes"?: string | null,"other_fees_paise"?: number,"payout_date"?: string | null,"payout_reference"?: string | null,"period_end"?: string,"period_start"?: string,"platform_code"?: string,"reconciliation_diff_paise"?: number,"returns_paise"?: number,"reversal_reason"?: string | null,"reversed_at"?: string | null,"reversed_by"?: string | null,"selling_account_id"?: string,"settlement_ref"?: string,"shipping_paise"?: number,"status"?: string,"tcs_paise"?: number,"tds_paise"?: number,"updated_at"?: string
                   }
                   Relationships: [
                     {
@@ -1606,6 +1632,15 @@ isOneToOne: false
 "finalise_purchase":
 { Args: { "p_finalise_key"?: string,"p_purchase_id": string }; Returns: Json
                            },
+"import_meesho_returns_batch":
+{ Args: { "p_business_id": string,"p_column_map"?: Json,"p_file_hash"?: string,"p_file_name"?: string,"p_idempotency_key"?: string,"p_rows"?: Json,"p_selling_account_id": string,"p_stock_location_id": string,"p_storage_path"?: string }; Returns: Json
+                           },
+"import_meesho_sales_batch":
+{ Args: { "p_business_id": string,"p_column_map"?: Json,"p_file_hash"?: string,"p_file_name"?: string,"p_gst_registration_id"?: string,"p_idempotency_key"?: string,"p_rows"?: Json,"p_selling_account_id": string,"p_stock_location_id": string,"p_storage_path"?: string }; Returns: Json
+                           },
+"import_meesho_settlements_batch":
+{ Args: { "p_business_id": string,"p_column_map"?: Json,"p_file_hash"?: string,"p_file_name"?: string,"p_idempotency_key"?: string,"p_rows"?: Json,"p_selling_account_id": string,"p_storage_path"?: string }; Returns: Json
+                           },
 "import_products_csv_atomic":
 { Args: { "p_business_id": string,"p_rows": Json }; Returns: Json
                            },
@@ -1623,6 +1658,9 @@ isOneToOne: false
                            },
 "record_stock_movement":
 { Args: { "p_action": string,"p_business_id": string,"p_location_id": string,"p_notes"?: string,"p_quantity": number,"p_variant_id": string }; Returns: string
+                           },
+"reverse_import_batch":
+{ Args: { "p_batch_id": string,"p_reason": string }; Returns: Json
                            },
 "save_draft_invoice_atomic":
 { Args: { "p_business_id": string,"p_buyer_snapshot"?: Json,"p_customer_id"?: string,"p_gst_registration_id"?: string,"p_invoice_date"?: string,"p_invoice_id"?: string,"p_items"?: Json,"p_notes"?: string,"p_place_of_supply_state_code"?: string,"p_stock_location_id"?: string }; Returns: string

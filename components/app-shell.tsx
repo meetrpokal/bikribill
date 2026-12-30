@@ -25,6 +25,7 @@ import {
   ShoppingBag,
   ShoppingCart,
   Truck,
+  Upload,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -58,6 +59,7 @@ const NAV_ITEMS: Array<{ key: MenuKey; href: string; icon: typeof LayoutDashboar
   { key: 'payments', href: '/app/payments', icon: CreditCard },
   { key: 'expenses', href: '/app/expenses', icon: Wallet },
   { key: 'returns', href: '/app/returns', icon: RotateCcw },
+  { key: 'imports', href: '/app/imports', icon: Upload },
   { key: 'statements', href: '/app/statements', icon: ScrollText },
   { key: 'reports', href: '/app/reports', icon: BarChart3 },
   { key: 'settings', href: '/app/settings', icon: Settings },
