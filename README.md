@@ -6,7 +6,7 @@ GST billing, inventory, and payout tracking built for small online sellers in In
 
 ## Requirements
 
-- Node.js 20+ (LTS recommended)
+- Node.js 20.9+ (Next.js 16.5.3, React 19.3.1)
 - npm 10+
 
 ## Install

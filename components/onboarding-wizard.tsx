@@ -47,11 +47,7 @@ export function OnboardingWizard({ states, isAddingAnother }: OnboardingWizardPr
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const idempotencyKeyRef = useRef<string>(
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2)}`
-  );
+  const idempotencyKeyRef = useRef<string>('');
 
   // Step 1: Business details
   const [businessName, setBusinessName] = useState('');
@@ -152,6 +148,12 @@ export function OnboardingWizard({ states, isAddingAnother }: OnboardingWizardPr
     }
 
     setSubmitting(true);
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    }
     try {
       const result = await setupBusinessAction({
         businessName,
