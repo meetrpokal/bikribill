@@ -39,13 +39,26 @@ export async function loginAction(
   }
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithPassword({
+  const { data: signInData, error } = await supabase.auth.signInWithPassword({
     email,
     password,
   });
 
   if (error) {
     return { error: mapAuthError(error.message, error.status) };
+  }
+
+  // Send brand-new users with no business straight to /onboarding to avoid an extra redirect hop.
+  if (signInData.user && (nextPath === '/app' || nextPath === '/')) {
+    const { data: members } = await supabase
+      .from('business_members')
+      .select('business_id')
+      .eq('user_id', signInData.user.id)
+      .eq('status', 'active')
+      .limit(1);
+    if (!members || members.length === 0) {
+      redirect('/onboarding');
+    }
   }
 
   redirect(nextPath);
