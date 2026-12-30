@@ -2,7 +2,7 @@
 
 Follow these permanent rules in every step of this project:
 
-1. **Stack**: Next.js (App Router), TypeScript (strict mode), Tailwind CSS, shadcn/ui, and later Supabase PostgreSQL.
+1. **Stack**: Next.js 16 (`App Router`, `proxy.ts`), React 19.3, TypeScript (strict mode), Tailwind CSS, shadcn/ui, and Supabase PostgreSQL.
 2. **Money as whole paise**: Store money as whole paise (integers). Never use floating-point numbers for money storage or arithmetic.
 3. **No hardcoded GST rates**: Never hardcode GST rates in application or calculation logic. They will come from the database with start and end dates. (In the initial sample phase, sample rates live only in `lib/sample-data.ts` with `effectiveFrom` and `effectiveTo` dates.)
 4. **GST place of supply**: Same state sale = CGST + SGST. Different state sale = IGST.
@@ -29,3 +29,21 @@ Follow these permanent rules in every step of this project:
 - Keep status indicators as **text plus colour**, never colour alone.
 - Keep wording simple and easy for non-accountant small online sellers in India.
 - Responsive website only — do not add a PWA, service worker or install prompt.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+## This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

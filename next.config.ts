@@ -1,12 +1,8 @@
 import type { NextConfig } from 'next';
-import { dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  outputFileTracingRoot: __dirname,
+  outputFileTracingRoot: process.cwd(),
   async headers() {
     const noStore = [
       { key: 'Cache-Control', value: 'no-store, no-cache, must-revalidate, private' },

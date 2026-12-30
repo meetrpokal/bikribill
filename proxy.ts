@@ -1,8 +1,8 @@
 import type { NextRequest } from 'next/server';
 import { updateSession } from '@/lib/supabase/middleware';
 
-// Next.js 15 uses middleware.ts (Next.js 16 renamed this to proxy.ts).
-export async function middleware(request: NextRequest) {
+// Next.js 16 uses proxy.ts (renamed from middleware.ts).
+export async function proxy(request: NextRequest) {
   return updateSession(request);
 }
 
