@@ -3,7 +3,6 @@
 import { revalidatePath } from 'next/cache';
 import { requireActiveWorkspace } from '@/lib/auth';
 import { createClient } from '@/lib/supabase/server';
-import { getFinancialYearCode } from '@/lib/validation';
 
 export interface InvoiceActionResult<T = undefined> {
   ok: boolean;
@@ -56,7 +55,7 @@ export async function saveDraftInvoiceAction(
   payload: SaveDraftInvoicePayload
 ): Promise<InvoiceActionResult<{ id: string }>> {
   try {
-    const { businessId, userId } = await requireInvoiceOps();
+    const { businessId } = await requireInvoiceOps();
     if (!payload.invoiceDate || !/^\d{4}-\d{2}-\d{2}$/.test(payload.invoiceDate)) {
       return { ok: false, error: 'Please select a valid invoice date.' };
     }
@@ -78,13 +77,12 @@ export async function saveDraftInvoiceAction(
       if (!Number.isInteger(item.unitPricePaise) || item.unitPricePaise < 0) {
         return { ok: false, error: `Invalid price for "${item.productName}".` };
       }
+      const discBps = item.discountBps ?? 0;
+      if (!Number.isFinite(discBps) || discBps < 0 || discBps > 10000) {
+        return { ok: false, error: `Discount for "${item.productName}" must be between 0% and 100%.` };
+      }
     }
 
-    const fyCode = getFinancialYearCode(new Date(`${payload.invoiceDate}T12:00:00+05:30`));
-    const supabase = await createClient();
-
-    // Draft placeholder number (always unique per draft, replaced on Finalise atomically).
-    const draftNo = `DFT-${Date.now().toString(36).toUpperCase().slice(-8)}`;
     const buyerSnap = payload.customerId
       ? {}
       : {
@@ -92,87 +90,41 @@ export async function saveDraftInvoiceAction(
           phone: (payload.walkInPhone ?? '').trim(),
         };
 
-    let invoiceId = payload.id;
+    const supabase = await createClient();
+    const { data: invoiceId, error } = await supabase.rpc('save_draft_invoice_atomic', {
+      p_business_id: businessId,
+      p_invoice_id: payload.id || undefined,
+      p_gst_registration_id: payload.gstRegistrationId || undefined,
+      p_customer_id: payload.customerId || undefined,
+      p_invoice_date: payload.invoiceDate,
+      p_place_of_supply_state_code: payload.placeOfSupplyStateCode,
+      p_stock_location_id: payload.stockLocationId,
+      p_buyer_snapshot: buyerSnap,
+      p_notes: payload.notes?.trim() || undefined,
+      p_items: payload.items.map((item) => ({
+        variant_id: item.variantId || null,
+        order_item_id: item.orderItemId || null,
+        product_name: item.productName.trim(),
+        variant_label: item.variantLabel?.trim() || null,
+        hsn_code: item.hsnCode?.trim() || null,
+        unit: item.unit || 'PCS',
+        tax_rate_id: item.taxRateId || null,
+        quantity: item.quantity,
+        unit_price_paise: item.unitPricePaise,
+        price_includes_gst: Boolean(item.priceIncludesGst),
+        discount_bps: Math.round(item.discountBps ?? 0),
+        discount_paise: Math.max(0, Math.round(item.discountPaise ?? 0)),
+      })),
+    });
 
-    if (invoiceId) {
-      const { error: uErr } = await supabase
-        .from('invoices')
-        .update({
-          gst_registration_id: payload.gstRegistrationId || null,
-          customer_id: payload.customerId || null,
-          invoice_date: payload.invoiceDate,
-          financial_year: fyCode,
-          place_of_supply_state_code: payload.placeOfSupplyStateCode,
-          stock_location_id: payload.stockLocationId,
-          buyer_snapshot: buyerSnap,
-          notes: payload.notes?.trim() || null,
-        })
-        .eq('id', invoiceId)
-        .eq('business_id', businessId)
-        .eq('status', 'draft');
-      if (uErr) return { ok: false, error: uErr.message };
-
-      await supabase
-        .from('invoice_items')
-        .delete()
-        .eq('invoice_id', invoiceId)
-        .eq('business_id', businessId);
-    } else {
-      const { data: created, error: cErr } = await supabase
-        .from('invoices')
-        .insert({
-          business_id: businessId,
-          gst_registration_id: payload.gstRegistrationId || null,
-          customer_id: payload.customerId || null,
-          platform_code: 'direct',
-          source: 'bikribill',
-          status: 'draft',
-          invoice_number: draftNo,
-          financial_year: fyCode,
-          invoice_date: payload.invoiceDate,
-          place_of_supply_state_code: payload.placeOfSupplyStateCode,
-          stock_location_id: payload.stockLocationId,
-          buyer_snapshot: buyerSnap,
-          notes: payload.notes?.trim() || null,
-          created_by: userId,
-        })
-        .select('id')
-        .single();
-      if (cErr || !created) return { ok: false, error: cErr?.message || 'Could not create draft.' };
-      invoiceId = created.id;
+    if (error || !invoiceId) {
+      return { ok: false, error: error?.message || 'Could not save draft.' };
     }
 
-    // Store raw line inputs on draft; authoritative totals are recomputed on the server inside finalise_invoice().
-    const lineRows = payload.items.map((item) => ({
-      business_id: businessId,
-      invoice_id: invoiceId!,
-      variant_id: item.variantId || null,
-      order_item_id: item.orderItemId || null,
-      product_name: item.productName.trim(),
-      variant_label: item.variantLabel?.trim() || null,
-      hsn_code: item.hsnCode?.trim() || null,
-      unit: item.unit || 'PCS',
-      tax_rate_id: item.taxRateId || null,
-      tax_rate_bps: 0,
-      quantity: item.quantity,
-      unit_price_paise: item.unitPricePaise,
-      price_includes_gst: Boolean(item.priceIncludesGst),
-      discount_bps: Math.max(0, Math.min(10000, Math.round(item.discountBps ?? 0))),
-      discount_paise: Math.max(0, Math.round(item.discountPaise ?? 0)),
-      taxable_paise: 0,
-      cgst_paise: 0,
-      sgst_paise: 0,
-      igst_paise: 0,
-      cess_paise: 0,
-      line_total_paise: 0,
-    }));
-
-    const { error: liErr } = await supabase.from('invoice_items').insert(lineRows);
-    if (liErr) return { ok: false, error: liErr.message };
-
+    const savedId = String(invoiceId);
     revalidatePath('/app/invoices');
-    revalidatePath(`/app/invoices/${invoiceId}`);
-    return { ok: true, message: 'Draft saved.', data: { id: invoiceId } };
+    revalidatePath(`/app/invoices/${savedId}`);
+    return { ok: true, message: 'Draft saved.', data: { id: savedId } };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Could not save draft.' };
   }

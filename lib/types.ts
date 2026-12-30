@@ -16,6 +16,7 @@ export type MenuKey =
   | 'payments'
   | 'expenses'
   | 'returns'
+  | 'statements'
   | 'reports'
   | 'settings';
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition } from 'react';
 import {
   addMoneyAccountAction,
   cancelPaymentAction,
@@ -65,6 +65,7 @@ export function PaymentsClient({
   const [refNo, setRefNo] = useState('');
   const [notes, setNotes] = useState('');
   const [allocMap, setAllocMap] = useState<Record<string, string>>({});
+  const paymentKeyRef = useRef('');
 
   const totalBalance = accounts.reduce((s, a) => s + a.balance_paise, 0);
 
@@ -82,6 +83,10 @@ export function PaymentsClient({
       }))
       .filter((a) => a.amountPaise > 0);
 
+    if (!paymentKeyRef.current) {
+      paymentKeyRef.current = typeof crypto !== 'undefined' ? crypto.randomUUID() : `pay-${Date.now()}`;
+    }
+
     startTransition(async () => {
       const res = await recordPaymentAction({
         direction,
@@ -94,10 +99,12 @@ export function PaymentsClient({
         referenceNo: refNo,
         amountPaise,
         notes,
+        idempotencyKey: paymentKeyRef.current,
         allocations,
       });
       setFeedback({ kind: res.ok ? 'ok' : 'err', text: res.message ?? res.error ?? '' });
       if (res.ok) {
+        paymentKeyRef.current = '';
         setMode('none');
         setAmountRupees('');
         setRefNo('');

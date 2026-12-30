@@ -26,19 +26,35 @@ import { formatDateIN } from '@/lib/date';
 import { formatINR } from '@/lib/money';
 import { cn } from '@/lib/utils';
 
+export interface PurchaseItemRow {
+  id: string;
+  variant_id: string | null;
+  product_name: string;
+  hsn_code: string | null;
+  unit: string;
+  tax_rate_id: string | null;
+  quantity: number;
+  unit_price_paise: number;
+  price_includes_gst: boolean;
+  discount_bps: number;
+}
+
 export interface PurchaseRow {
   id: string;
   supplier_id: string;
   bill_number: string;
   bill_date: string;
   financial_year: string;
+  gst_registration_id: string | null;
+  stock_location_id: string | null;
   input_tax_credit: string;
+  notes: string | null;
   status: 'draft' | 'final' | 'cancelled';
   total_paise: number;
   paid_paise: number;
   returned_paise: number;
   due_paise: number;
-  items: Array<{ id: string; variant_id: string | null; product_name: string; quantity: number }>;
+  items: PurchaseItemRow[];
 }
 
 interface PurchasesClientProps {
@@ -64,6 +80,7 @@ export function PurchasesClient({
 }: PurchasesClientProps) {
   const [search, setSearch] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [editingDraftId, setEditingDraftId] = useState<string | null>(null);
   const [cancelTarget, setCancelTarget] = useState<string | null>(null);
   const [returnTarget, setReturnTarget] = useState<PurchaseRow | null>(null);
   const [cancelReason, setCancelReason] = useState('');
@@ -80,9 +97,51 @@ export function PurchasesClient({
   const [gstRegId, setGstRegId] = useState(gstRegs[0]?.id ?? '');
   const [locationId, setLocationId] = useState(locations[0]?.id ?? '');
   const [itc, setItc] = useState<'yes' | 'no' | 'ask_ca'>('ask_ca');
+  const [billNotes, setBillNotes] = useState('');
   const [lines, setLines] = useState<Array<{ variantId: string; productName: string; hsnCode: string; unit: string; taxRateId: string; quantity: string; priceRupees: string; includesGst: boolean; discountPct: string }>>([
     { variantId: '', productName: '', hsnCode: '', unit: 'PCS', taxRateId: '', quantity: '1', priceRupees: '0.00', includesGst: false, discountPct: '0' },
   ]);
+
+  function resetForm() {
+    setEditingDraftId(null);
+    setSupplierId(suppliers[0]?.id ?? '');
+    setBillNumber('');
+    setBillDate(todayIso);
+    setGstRegId(gstRegs[0]?.id ?? '');
+    setLocationId(locations[0]?.id ?? '');
+    setItc('ask_ca');
+    setBillNotes('');
+    setLines([{ variantId: '', productName: '', hsnCode: '', unit: 'PCS', taxRateId: '', quantity: '1', priceRupees: '0.00', includesGst: false, discountPct: '0' }]);
+    keyRef.current = '';
+  }
+
+  function startEditDraft(p: PurchaseRow) {
+    setFeedback(null);
+    setEditingDraftId(p.id);
+    setSupplierId(p.supplier_id);
+    setBillNumber(p.bill_number);
+    setBillDate(p.bill_date);
+    setGstRegId(p.gst_registration_id ?? gstRegs[0]?.id ?? '');
+    setLocationId(p.stock_location_id ?? locations[0]?.id ?? '');
+    setItc((p.input_tax_credit === 'yes' || p.input_tax_credit === 'no' ? p.input_tax_credit : 'ask_ca'));
+    setBillNotes(p.notes ?? '');
+    setLines(
+      p.items.length > 0
+        ? p.items.map((it) => ({
+            variantId: it.variant_id ?? '',
+            productName: it.product_name,
+            hsnCode: it.hsn_code ?? '',
+            unit: it.unit || 'PCS',
+            taxRateId: it.tax_rate_id ?? '',
+            quantity: String(it.quantity),
+            priceRupees: (it.unit_price_paise / 100).toFixed(2),
+            includesGst: Boolean(it.price_includes_gst),
+            discountPct: it.discount_bps > 0 ? String(it.discount_bps / 100) : '0',
+          }))
+        : [{ variantId: '', productName: '', hsnCode: '', unit: 'PCS', taxRateId: '', quantity: '1', priceRupees: '0.00', includesGst: false, discountPct: '0' }]
+    );
+    setShowForm(true);
+  }
 
   const supMap = useMemo(() => new Map(suppliers.map((s) => [s.id, s.name])), [suppliers]);
   const filtered = useMemo(() => {
@@ -121,6 +180,11 @@ export function PurchasesClient({
         setFeedback({ kind: 'err', text: 'Invalid item price.' });
         return;
       }
+      const discPct = Number(l.discountPct || '0');
+      if (!Number.isFinite(discPct) || discPct < 0 || discPct > 100) {
+        setFeedback({ kind: 'err', text: 'Discount percentage must be between 0 and 100.' });
+        return;
+      }
       items.push({
         variantId: l.variantId || undefined,
         productName: l.productName,
@@ -130,7 +194,7 @@ export function PurchasesClient({
         quantity: Number(l.quantity || '0'),
         unitPricePaise: pricePaise,
         priceIncludesGst: l.includesGst,
-        discountBps: Math.round(Number(l.discountPct || '0') * 100),
+        discountBps: Math.round(discPct * 100),
       });
     }
 
@@ -140,12 +204,14 @@ export function PurchasesClient({
 
     startTransition(async () => {
       const draftRes = await saveDraftPurchaseAction({
+        id: editingDraftId || undefined,
         supplierId,
         billNumber,
         billDate,
         gstRegistrationId: gstRegId || undefined,
         stockLocationId: locationId,
         inputTaxCredit: itc,
+        notes: billNotes || undefined,
         items,
       });
       if (!draftRes.ok || !draftRes.data) {
@@ -161,10 +227,10 @@ export function PurchasesClient({
         keyRef.current = '';
         setFeedback({ kind: 'ok', text: finRes.message ?? 'Purchase finalised.' });
       } else {
-        setFeedback({ kind: 'ok', text: 'Purchase draft saved.' });
+        setFeedback({ kind: 'ok', text: editingDraftId ? 'Purchase draft updated.' : 'Purchase draft saved.' });
       }
       setShowForm(false);
-      setBillNumber('');
+      resetForm();
     });
   }
 
@@ -176,7 +242,7 @@ export function PurchasesClient({
           <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search bill no. or supplier" className="pl-8" />
         </div>
         {canEdit ? (
-          <Button type="button" size="sm" onClick={() => setShowForm((v) => !v)}>
+          <Button type="button" size="sm" onClick={() => { if (showForm) { setShowForm(false); resetForm(); } else { resetForm(); setShowForm(true); } }}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             <span>New purchase bill</span>
           </Button>
@@ -192,8 +258,8 @@ export function PurchasesClient({
       {showForm && canEdit ? (
         <Card>
           <CardHeader>
-            <CardTitle>New supplier purchase bill</CardTitle>
-            <CardDescription>Finalising adds stock and computes GST on the server in one transaction.</CardDescription>
+            <CardTitle>{editingDraftId ? 'Edit purchase draft' : 'New supplier purchase bill'}</CardTitle>
+            <CardDescription>Editing a draft never changes stock. Finalising adds stock and computes GST on the server in one transaction.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -242,7 +308,7 @@ export function PurchasesClient({
                 </Button>
               </div>
               {lines.map((l, idx) => (
-                <div key={idx} className="border-border bg-page grid gap-2 rounded-md border p-3 sm:grid-cols-2 lg:grid-cols-5">
+                <div key={idx} className="border-border bg-page grid gap-2 rounded-md border p-3 sm:grid-cols-2 lg:grid-cols-6">
                   <div className="lg:col-span-2 space-y-1">
                     <select
                       value={l.variantId}
@@ -257,32 +323,49 @@ export function PurchasesClient({
                     </select>
                     <Input value={l.productName} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, productName: e.target.value } : x)))} placeholder="Item name" className="bg-card" />
                   </div>
-                  <Input type="number" step="0.001" min="0.001" value={l.quantity} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, quantity: e.target.value } : x)))} placeholder="Qty" className="bg-card" />
                   <div className="space-y-1">
+                    <Label className="text-muted-foreground text-xs">Qty</Label>
+                    <Input type="number" step="0.001" min="0.001" value={l.quantity} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, quantity: e.target.value } : x)))} placeholder="Qty" className="bg-card" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-muted-foreground text-xs">Rate ₹</Label>
                     <Input value={l.priceRupees} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, priceRupees: e.target.value } : x)))} placeholder="Rate ₹" className="bg-card" />
                     <label className="text-muted-foreground flex items-center gap-1 text-xs">
                       <input type="checkbox" checked={l.includesGst} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, includesGst: e.target.checked } : x)))} />
                       <span>Incl. GST</span>
                     </label>
                   </div>
-                  <div className="flex gap-1.5">
-                    <select value={l.taxRateId} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, taxRateId: e.target.value } : x)))} className="border-input bg-card h-9 w-full rounded-md border px-2 text-sm">
-                      <option value="">No GST</option>
-                      {taxRates.map((tr) => <option key={tr.id} value={tr.id}>{tr.label}</option>)}
-                    </select>
-                    {lines.length > 1 ? (
-                      <Button type="button" variant="outline" size="icon" onClick={() => setLines((p) => p.filter((_, i) => i !== idx))}>
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    ) : null}
+                  <div className="space-y-1">
+                    <Label className="text-muted-foreground text-xs">Discount %</Label>
+                    <Input type="number" step="0.01" min="0" max="100" value={l.discountPct} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, discountPct: e.target.value } : x)))} placeholder="0" aria-label={`Discount percent item ${idx + 1}`} className="bg-card" />
+                  </div>
+                  <div className="space-y-1">
+                    <Label className="text-muted-foreground text-xs">GST</Label>
+                    <div className="flex gap-1.5">
+                      <select value={l.taxRateId} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, taxRateId: e.target.value } : x)))} className="border-input bg-card h-9 w-full rounded-md border px-2 text-sm">
+                        <option value="">No GST</option>
+                        {taxRates.map((tr) => <option key={tr.id} value={tr.id}>{tr.label}</option>)}
+                      </select>
+                      {lines.length > 1 ? (
+                        <Button type="button" variant="outline" size="icon" onClick={() => setLines((p) => p.filter((_, i) => i !== idx))} aria-label="Remove item">
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
               ))}
             </div>
 
+            <div className="space-y-1">
+              <Label>Notes (optional)</Label>
+              <Input value={billNotes} onChange={(e) => setBillNotes(e.target.value)} placeholder="Bill remarks or transport reference" />
+            </div>
+
             <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" disabled={pending} onClick={() => handleSave(false)}>Save draft</Button>
+              <Button type="button" variant="outline" disabled={pending} onClick={() => handleSave(false)}>{editingDraftId ? 'Update draft' : 'Save draft'}</Button>
               <Button type="button" disabled={pending} onClick={() => handleSave(true)}>Finalise purchase</Button>
+              <Button type="button" variant="ghost" disabled={pending} onClick={() => { setShowForm(false); resetForm(); }}>Close</Button>
             </div>
           </CardContent>
         </Card>
@@ -371,10 +454,13 @@ export function PurchasesClient({
                     <TableCell className="text-right whitespace-nowrap">
                       <div className="inline-flex gap-1.5">
                         {p.status === 'draft' ? (
-                          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => startTransition(async () => {
-                            const res = await finalisePurchaseAction(p.id, `fin-${p.id}`);
-                            setFeedback({ kind: res.ok ? 'ok' : 'err', text: res.message ?? res.error ?? '' });
-                          })}>Finalise</Button>
+                          <>
+                            <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => startEditDraft(p)}>Edit</Button>
+                            <Button type="button" size="sm" variant="outline" disabled={pending} onClick={() => startTransition(async () => {
+                              const res = await finalisePurchaseAction(p.id, `fin-${p.id}`);
+                              setFeedback({ kind: res.ok ? 'ok' : 'err', text: res.message ?? res.error ?? '' });
+                            })}>Finalise</Button>
+                          </>
                         ) : null}
                         {p.status === 'final' ? (
                           <>

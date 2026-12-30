@@ -60,6 +60,7 @@ export const COPY = {
     payments: 'Payments',
     expenses: 'Expenses',
     returns: 'Returns',
+    statements: 'Statements',
     reports: 'Reports',
     settings: 'Settings',
   } satisfies Record<MenuKey, string>,

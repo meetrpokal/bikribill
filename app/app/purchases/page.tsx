@@ -21,8 +21,8 @@ export default async function PurchasesPage() {
 
   const [{ data: purchases }, { data: items }, { data: balances }, { data: suppliers }, { data: locations }, { data: gstRegs }, { data: products }, { data: variants }, { data: taxRates }] =
     await Promise.all([
-      supabase.from('purchases').select('id, supplier_id, bill_number, bill_date, financial_year, input_tax_credit, status, total_paise').eq('business_id', businessId).order('bill_date', { ascending: false }),
-      supabase.from('purchase_items').select('id, purchase_id, variant_id, product_name, quantity').eq('business_id', businessId),
+      supabase.from('purchases').select('id, supplier_id, bill_number, bill_date, financial_year, gst_registration_id, stock_location_id, input_tax_credit, notes, status, total_paise').eq('business_id', businessId).order('bill_date', { ascending: false }),
+      supabase.from('purchase_items').select('id, purchase_id, variant_id, product_name, hsn_code, unit, tax_rate_id, quantity, unit_price_paise, price_includes_gst, discount_bps').eq('business_id', businessId),
       supabase.from('purchase_balances').select('purchase_id, paid_paise, returned_paise, due_paise').eq('business_id', businessId),
       supabase.from('suppliers').select('id, name').eq('business_id', businessId).eq('is_active', true).order('name'),
       supabase.from('stock_locations').select('id, name').eq('business_id', businessId).eq('is_active', true),
@@ -33,10 +33,35 @@ export default async function PurchasesPage() {
     ]);
 
   const balMap = new Map((balances ?? []).map((b) => [b.purchase_id, b]));
-  const itemMap = new Map<string, Array<{ id: string; variant_id: string | null; product_name: string; quantity: number }>>();
+  const itemMap = new Map<
+    string,
+    Array<{
+      id: string;
+      variant_id: string | null;
+      product_name: string;
+      hsn_code: string | null;
+      unit: string;
+      tax_rate_id: string | null;
+      quantity: number;
+      unit_price_paise: number;
+      price_includes_gst: boolean;
+      discount_bps: number;
+    }>
+  >();
   for (const it of items ?? []) {
     const arr = itemMap.get(it.purchase_id) ?? [];
-    arr.push({ id: it.id, variant_id: it.variant_id, product_name: it.product_name, quantity: Number(it.quantity) });
+    arr.push({
+      id: it.id,
+      variant_id: it.variant_id,
+      product_name: it.product_name,
+      hsn_code: it.hsn_code,
+      unit: it.unit,
+      tax_rate_id: it.tax_rate_id,
+      quantity: Number(it.quantity),
+      unit_price_paise: it.unit_price_paise,
+      price_includes_gst: it.price_includes_gst,
+      discount_bps: it.discount_bps,
+    });
     itemMap.set(it.purchase_id, arr);
   }
   const prodMap = new Map((products ?? []).map((p) => [p.id, p]));

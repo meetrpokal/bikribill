@@ -19,6 +19,7 @@ import {
   Plus,
   ReceiptIndianRupee,
   RotateCcw,
+  ScrollText,
   Search,
   Settings,
   ShoppingBag,
@@ -57,6 +58,7 @@ const NAV_ITEMS: Array<{ key: MenuKey; href: string; icon: typeof LayoutDashboar
   { key: 'payments', href: '/app/payments', icon: CreditCard },
   { key: 'expenses', href: '/app/expenses', icon: Wallet },
   { key: 'returns', href: '/app/returns', icon: RotateCcw },
+  { key: 'statements', href: '/app/statements', icon: ScrollText },
   { key: 'reports', href: '/app/reports', icon: BarChart3 },
   { key: 'settings', href: '/app/settings', icon: Settings },
 ];

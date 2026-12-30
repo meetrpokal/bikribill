@@ -390,7 +390,7 @@ export async function confirmProductCsvImportAction(
   rows: CsvPreviewRow[]
 ): Promise<ActionResult<{ inserted: number; skipped: number }>> {
   try {
-    const { businessId, userId } = await requireOpsRole();
+    const { businessId } = await requireOpsRole();
     const readyRows = rows.filter((r) => r.status === 'ready');
     if (readyRows.length === 0) {
       return { ok: false, error: 'No valid new rows to import.' };
@@ -400,68 +400,36 @@ export async function confirmProductCsvImportAction(
     }
 
     const supabase = await createClient();
-    const { data: existingVars } = await supabase
-      .from('product_variants')
-      .select('sku')
-      .eq('business_id', businessId);
-    const existingSkus = new Set((existingVars ?? []).map((v) => v.sku.toUpperCase()));
-
-    let inserted = 0;
-    let skipped = 0;
-
-    for (const row of readyRows) {
-      const sku = row.sku.trim().toUpperCase();
-      if (existingSkus.has(sku)) {
-        skipped++;
-        continue;
-      }
-
-      const { data: prod, error: pErr } = await supabase
-        .from('products')
-        .insert({
-          business_id: businessId,
-          name: row.name,
-          category: row.category || null,
-          brand: row.brand || null,
-          hsn_code: row.hsnCode || null,
-          unit: row.unit || 'PCS',
-          tax_rate_id: row.taxRateId || null,
-          is_active: true,
-          created_by: userId,
-        })
-        .select('id')
-        .single();
-
-      if (pErr || !prod) {
-        skipped++;
-        continue;
-      }
-
-      const { error: vErr } = await supabase.from('product_variants').insert({
-        business_id: businessId,
-        product_id: prod.id,
-        sku,
+    const { data, error } = await supabase.rpc('import_products_csv_atomic', {
+      p_business_id: businessId,
+      p_rows: readyRows.map((row) => ({
+        row_number: row.rowNumber,
+        name: row.name,
+        sku: row.sku.trim().toUpperCase(),
+        category: row.category || null,
+        brand: row.brand || null,
+        hsn_code: row.hsnCode || null,
+        unit: row.unit || 'PCS',
+        tax_rate_id: row.taxRateId || null,
         colour: row.colour || null,
         size: row.size || null,
         capacity: row.capacity || null,
         barcode: row.barcode || null,
         purchase_price_paise: row.purchasePricePaise,
-        purchase_price_includes_gst: row.purchaseIncludesGst,
+        purchase_includes_gst: row.purchaseIncludesGst,
         selling_price_paise: row.sellingPricePaise,
-        selling_price_includes_gst: row.sellingIncludesGst,
+        selling_includes_gst: row.sellingIncludesGst,
         low_stock_level: row.lowStockLevel,
-        is_active: true,
-        created_by: userId,
-      });
+      })),
+    });
 
-      if (vErr) {
-        skipped++;
-        continue;
-      }
-
-      existingSkus.add(sku);
-      inserted++;
+    if (error) {
+      return { ok: false, error: error.message };
     }
+
+    const result = (data ?? {}) as { inserted?: number; skipped?: number };
+    const inserted = result.inserted ?? 0;
+    const skipped = result.skipped ?? 0;
 
     revalidatePath('/app/products');
     revalidatePath('/app/stock');

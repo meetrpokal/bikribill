@@ -39,7 +39,9 @@ This document explains how BikriBill stores business data in Supabase PostgreSQL
 - `orders`, `order_items` — Marketplace/direct order header and item rows.
 - `invoice_series` — Separate counter per GSTIN and financial year.
 - `invoices`, `invoice_items` — `source` (`marketplace` / `bikribill`), `status` (`draft` / `final` / `cancelled`), point-in-time seller/buyer/product snapshots, tax splits, round-off, total, and mismatch flags.
-- `credit_notes`, `credit_note_items` — Returns/adjustments against invoices.
+- `credit_note_series` — Separate credit note counter per GSTIN and financial year (≤ 16 chars).
+- `credit_notes`, `credit_note_items` — Returns/adjustments against invoices (`settlement_mode`: `reduce_due`, `refund`, `customer_credit`).
+- `credit_note_refund_balances` *(view)* — Derived `refunded_paise`, `refundable_paise`, and `refund_status` (`none` / `partial` / `refunded` / `not_applicable`).
 - `returns`, `return_items` — `customer_return` or `rto`, with item condition (`good`, `damaged`, `missing`).
 
 ### 5. Imports & payouts
@@ -47,9 +49,12 @@ This document explains how BikriBill stores business data in Supabase PostgreSQL
 - `settlements`, `settlement_lines` — Marketplace payout breakdown: sales − returns − commission − shipping − fees − GST on fees − TCS − TDS ± adjustments.
 
 ### 6. Money & audit
-- `suppliers`, `purchases`, `purchase_items` — Purchase bills from suppliers.
-- `bank_accounts` — Bank, UPI, and cash accounts.
-- `payments`, `payment_allocations` — Receipts/payouts allocated to exactly one invoice, purchase, expense, or settlement (trigger blocks over-allocation).
+- `suppliers`, `purchases`, `purchase_items` — Purchase bills from suppliers (duplicate bill check per supplier + FY, ITC `yes`/`no`/`ask_ca`).
+- `supplier_returns`, `supplier_return_items` — Returns against finalised supplier bills (reduces stock and payable).
+- `bank_accounts`, `account_balances` *(view)* — Bank, UPI, cash, and wallet accounts with derived balances (never directly editable).
+- `account_transfers` — Transfers between own accounts (excluded from income/expense).
+- `payments`, `payment_allocations` — Receipts/payouts allocated to invoices, purchases, expenses, or settlements, plus optional `credit_note_id` for customer refunds (triggers block over-allocation, mutation, and deletion; cancel with reason only).
+- `invoice_balances`, `purchase_balances` *(views)* — Derived paid, credited/returned, and due amounts (`invoice_balances.due_paise = GREATEST(total - paid - credited + refunded, 0)`).
 - `expense_categories`, `expenses` — Operating expenses with optional GST breakdown.
 - `audit_logs` — Append-only change history readable by `owner` and `admin` only.
 
@@ -105,19 +110,26 @@ erDiagram
 
 ## Security Summary
 
-- **Row Level Security (RLS)** is enabled on all 37 tables in `public`.
+- **Row Level Security (RLS)** is enabled on all **41** base tables in `public`. All **5** derived views (`stock_balances`, `account_balances`, `invoice_balances`, `purchase_balances`, `credit_note_refund_balances`) use `security_invoker = true`.
 - **`anon` (logged-out visitors)**: zero access to all tables, views, RPCs, and storage (including shared lists).
 - **Private helper schema (`private`)**: houses `SECURITY DEFINER` helpers with fixed `search_path = ''` and minimal `EXECUTE` grants.
 - **Role access**:
   - `owner`: full access to business data, members, and deleting the business (must keep at least 1 active owner).
   - `admin`: full access except deleting the business or adding/modifying/removing owners.
   - `staff`: products, variants, listings, stock (append-only), customers, orders, invoices (cannot cancel `final` invoices), returns, and reading their own membership row. Blocked from `settlements`, `bank_accounts`, `expenses`, `payments`, `purchases`, `suppliers`, `import_batches`/`import_rows`, other members, and `audit_logs`.
-  - `accountant`: read-only on business records (except `audit_logs`), plus adding `payments`, `payment_allocations`, `expenses`, `credit_notes`, and importing files/batches.
+  - `accountant`: read-only on business records (except `audit_logs`), plus adding `payments`, `payment_allocations`, refunds, `expenses`, `credit_notes`, and importing files/batches.
 - **Private storage bucket (`marketplace-reports`)**: files live under `<business_id>/...`; accessible only to `owner`, `admin`, and `accountant`.
-- **Safe RPCs**:
+- **Safe RPCs (17 functions in `public`)**:
   - `public.create_business(...)` — creates the business and makes the current user its `owner` in one transaction.
   - `public.setup_business(...)` — atomic onboarding RPC that creates the business, owner member, GST registration, selling accounts, default stock location, and first invoice series in one transaction (with `idempotency_key` so double-clicks never create two businesses).
   - `public.next_invoice_number(series_id)` — concurrency-safe invoice numbering (≤ 16 chars) verifying active membership and role.
+  - `public.record_stock_movement(...)`, `public.transfer_stock(...)` — append-only stock operations and atomic transfers.
+  - `public.save_draft_invoice_atomic(...)`, `public.finalise_invoice(...)`, `public.cancel_invoice(...)` — atomic draft replacement, server-calculated finalisation with stock deduction, and owner/admin cancellation (blocked when active payment exists).
+  - `public.save_draft_purchase_atomic(...)`, `public.finalise_purchase(...)`, `public.cancel_purchase(...)`, `public.create_supplier_return(...)` — atomic purchase draft replacement, finalisation with stock addition, guarded cancellation, and supplier returns.
+  - `public.import_products_csv_atomic(...)` — transactional batch CSV import (skips existing/duplicate SKUs without overwriting; rolls back entire batch on invalid row).
+  - `public.record_payment_with_allocations(...)` — atomic payment + allocation transaction with idempotency key and account/bill ownership checks.
+  - `public.record_credit_note_refund(...)` — atomic customer cash/bank refund against a `refund`-mode credit note (supports partial/full, blocks over-refund and duplicates).
+  - `public.create_direct_return(...)`, `public.issue_credit_note_from_return(...)` — concurrency-safe returns (good → sellable, damaged → damaged) and locked credit note issuance with exact final round-off reconciliation.
   - `public.transfer_stock(...)` — atomic two-sided stock transfer (`transfer_out` + `transfer_in`) under row lock.
   - `public.record_stock_movement(...)` — safe manual stock entry (`opening`, `add`, `reduce` with reason, `mark_damaged`) under row lock.
   - `public.finalise_invoice(invoice_id, finalise_key)` — atomic, idempotent invoice finalisation: computes totals on the server in whole paise using dated `tax_rates`, locks variants to prevent overselling, assigns the next invoice number, saves seller/buyer/bank snapshots (without giving `staff` access to `bank_accounts`), deducts stock, and locks the invoice.

@@ -3,7 +3,6 @@
 import { revalidatePath } from 'next/cache';
 import { requireActiveWorkspace } from '@/lib/auth';
 import { createClient } from '@/lib/supabase/server';
-import { getFinancialYearCode } from '@/lib/validation';
 
 export interface PurchaseResult<T = undefined> {
   ok: boolean;
@@ -48,7 +47,7 @@ export async function saveDraftPurchaseAction(
   payload: SavePurchasePayload
 ): Promise<PurchaseResult<{ id: string }>> {
   try {
-    const { businessId, userId } = await requirePurchaseRole();
+    const { businessId } = await requirePurchaseRole();
     const billNumber = payload.billNumber.trim();
     if (!payload.supplierId) return { ok: false, error: 'Please select a supplier.' };
     if (!billNumber) return { ok: false, error: 'Supplier bill number is required.' };
@@ -56,88 +55,61 @@ export async function saveDraftPurchaseAction(
       return { ok: false, error: 'Valid bill date is required.' };
     }
     if (!payload.stockLocationId) return { ok: false, error: 'Please select a stock location.' };
+    if (!['yes', 'no', 'ask_ca'].includes(payload.inputTaxCredit)) {
+      return { ok: false, error: 'Invalid input tax credit option.' };
+    }
     if (!payload.items || payload.items.length === 0) return { ok: false, error: 'Add at least one item.' };
 
-    const fyCode = getFinancialYearCode(new Date(`${payload.billDate}T12:00:00+05:30`));
-    const supabase = await createClient();
-
-    let purchaseId = payload.id;
-    if (purchaseId) {
-      const { error } = await supabase
-        .from('purchases')
-        .update({
-          supplier_id: payload.supplierId,
-          bill_number: billNumber,
-          bill_date: payload.billDate,
-          financial_year: fyCode,
-          gst_registration_id: payload.gstRegistrationId || null,
-          stock_location_id: payload.stockLocationId,
-          input_tax_credit: payload.inputTaxCredit,
-          notes: payload.notes?.trim() || null,
-        })
-        .eq('id', purchaseId)
-        .eq('business_id', businessId)
-        .eq('status', 'draft');
-      if (error) {
-        return {
-          ok: false,
-          error: error.code === '23505' ? 'This supplier bill number already exists in this financial year.' : error.message,
-        };
+    for (const it of payload.items) {
+      if (!it.productName.trim()) return { ok: false, error: 'Every item needs a product name.' };
+      if (!Number.isFinite(it.quantity) || it.quantity <= 0) {
+        return { ok: false, error: `Invalid quantity for "${it.productName}".` };
       }
-      await supabase.from('purchase_items').delete().eq('purchase_id', purchaseId).eq('business_id', businessId);
-    } else {
-      const { data: created, error } = await supabase
-        .from('purchases')
-        .insert({
-          business_id: businessId,
-          supplier_id: payload.supplierId,
-          bill_number: billNumber,
-          bill_date: payload.billDate,
-          financial_year: fyCode,
-          gst_registration_id: payload.gstRegistrationId || null,
-          stock_location_id: payload.stockLocationId,
-          input_tax_credit: payload.inputTaxCredit,
-          status: 'draft',
-          notes: payload.notes?.trim() || null,
-          created_by: userId,
-        })
-        .select('id')
-        .single();
-      if (error || !created) {
-        return {
-          ok: false,
-          error: error?.code === '23505' ? 'This supplier bill number already exists in this financial year.' : (error?.message || 'Could not create purchase draft.'),
-        };
+      if (!Number.isInteger(it.unitPricePaise) || it.unitPricePaise < 0) {
+        return { ok: false, error: `Invalid price for "${it.productName}".` };
       }
-      purchaseId = created.id;
+      const discBps = it.discountBps ?? 0;
+      if (!Number.isFinite(discBps) || discBps < 0 || discBps > 10000) {
+        return { ok: false, error: `Discount for "${it.productName}" must be between 0% and 100%.` };
+      }
     }
 
-    const { error: liErr } = await supabase.from('purchase_items').insert(
-      payload.items.map((it) => ({
-        business_id: businessId,
-        purchase_id: purchaseId!,
+    const supabase = await createClient();
+    const { data: purchaseId, error } = await supabase.rpc('save_draft_purchase_atomic', {
+      p_business_id: businessId,
+      p_purchase_id: payload.id || undefined,
+      p_supplier_id: payload.supplierId,
+      p_bill_number: billNumber,
+      p_bill_date: payload.billDate,
+      p_gst_registration_id: payload.gstRegistrationId || undefined,
+      p_stock_location_id: payload.stockLocationId,
+      p_input_tax_credit: payload.inputTaxCredit,
+      p_notes: payload.notes?.trim() || undefined,
+      p_items: payload.items.map((it) => ({
         variant_id: it.variantId || null,
         product_name: it.productName.trim(),
         hsn_code: it.hsnCode?.trim() || null,
         unit: it.unit || 'PCS',
         tax_rate_id: it.taxRateId || null,
-        tax_rate_bps: 0,
         quantity: it.quantity,
         unit_price_paise: it.unitPricePaise,
         price_includes_gst: Boolean(it.priceIncludesGst),
-        discount_bps: Math.max(0, Math.min(10000, Math.round(it.discountBps ?? 0))),
-        taxable_paise: 0,
-        cgst_paise: 0,
-        sgst_paise: 0,
-        igst_paise: 0,
-        cess_paise: 0,
-        line_total_paise: 0,
-      }))
-    );
-    if (liErr) return { ok: false, error: liErr.message };
+        discount_bps: Math.round(it.discountBps ?? 0),
+      })),
+    });
+
+    if (error || !purchaseId) {
+      return {
+        ok: false,
+        error:
+          error?.code === '23505'
+            ? 'This supplier bill number already exists in this financial year.'
+            : error?.message || 'Could not save purchase draft.',
+      };
+    }
 
     revalidatePath('/app/purchases');
-    return { ok: true, message: 'Purchase draft saved.', data: { id: purchaseId } };
+    return { ok: true, message: payload.id ? 'Purchase draft updated.' : 'Purchase draft saved.', data: { id: String(purchaseId) } };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Could not save purchase.' };
   }

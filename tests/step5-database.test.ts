@@ -344,4 +344,244 @@ describe.skipIf(!DB_URL)('Step 5: purchases, payments, transfers, returns, credi
       await setup.end().catch(() => {});
     }
   });
+
+  it('remediation: atomic payment+allocation rollback, credit note refunds, atomic draft replacement, and transactional CSV import', async () => {
+    const client = createClient();
+    await client.connect();
+    try {
+      await client.query('BEGIN');
+      const ownerA = await seedAuthUser(client, 's5ra');
+      const ownerB = await seedAuthUser(client, 's5rb');
+      const staffA = await seedAuthUser(client, 's5rs');
+      const wsA = await seedBiz(client, ownerA, 'RA');
+      const wsB = await seedBiz(client, ownerB, 'RB');
+      await client.query(`INSERT INTO public.business_members (business_id, user_id, role, status) VALUES ($1, $2, 'staff', 'active')`, [wsA.biz, staffA]);
+
+      // Seed stock & create two invoices: ₹2,710 and ₹998
+      await client.query(`INSERT INTO public.stock_movements (business_id, variant_id, location_id, movement_type, condition, quantity) VALUES ($1, $2, $3, 'opening', 'sellable', 10), ($1, $4, $3, 'opening', 'sellable', 5)`, [wsA.biz, wsA.vTumb, wsA.loc, wsA.vKadai]);
+      await asUser(client, ownerA);
+
+      // Atomic draft invoice create + edit + rollback on bad item
+      const invDraftId = (await client.query<{ id: string }>(
+        `SELECT public.save_draft_invoice_atomic($1, NULL, $2, $3, '2026-12-30', '27', $4, '{}'::jsonb, 'Initial', $5::jsonb) AS id`,
+        [
+          wsA.biz, wsA.gst, wsA.custMH, wsA.loc,
+          JSON.stringify([
+            { variant_id: wsA.vTumb, product_name: 'Steel Tumbler', hsn_code: '7323', unit: 'PCS', tax_rate_id: wsA.rate18, quantity: 2, unit_price_paise: 49900, price_includes_gst: false, discount_bps: 0 },
+            { variant_id: wsA.vKadai, product_name: 'Kadai', hsn_code: '7615', unit: 'PCS', tax_rate_id: wsA.rate18, quantity: 1, unit_price_paise: 129900, price_includes_gst: false, discount_bps: 0 },
+          ]),
+        ]
+      )).rows[0]!.id;
+
+      // Failing replacement (negative price) must roll back delete & keep original 2 items!
+      await client.query('SAVEPOINT sp_inv_draft_fail');
+      await expect(
+        client.query(
+          `SELECT public.save_draft_invoice_atomic($1, $2, $3, $4, '2026-12-30', '27', $5, '{}'::jsonb, 'Broken', $6::jsonb)`,
+          [
+            wsA.biz, invDraftId, wsA.gst, wsA.custMH, wsA.loc,
+            JSON.stringify([{ variant_id: wsA.vTumb, product_name: 'Bad', hsn_code: '7323', unit: 'PCS', quantity: 1, unit_price_paise: -50, price_includes_gst: false }]),
+          ]
+        )
+      ).rejects.toThrow(/Invalid price/i);
+      await client.query('ROLLBACK TO SAVEPOINT sp_inv_draft_fail');
+      expect((await client.query(`SELECT id FROM public.invoice_items WHERE invoice_id = $1`, [invDraftId])).rowCount).toBe(2);
+
+      // Finalise ₹2,710 invoice
+      const finMain = (await client.query<{ r: { total_paise: number } }>(`SELECT public.finalise_invoice($1, 'rem-inv-1') AS r`, [invDraftId])).rows[0]!.r;
+      expect(finMain.total_paise).toBe(271000);
+
+      // 1) Atomic payment rollback when allocation exceeds invoice due (NO orphan payment!)
+      const payCountBefore = (await client.query<{ c: string }>(`SELECT count(*) AS c FROM public.payments WHERE business_id = $1`, [wsA.biz])).rows[0]!.c;
+      await client.query('SAVEPOINT sp_pay_fail');
+      await expect(
+        client.query(
+          `SELECT public.record_payment_with_allocations($1, 'in', $2, 'customer', $3, NULL, '2026-12-30', 'upi', 'REF-BAD', 300000, 'Over alloc', 'pk-bad', $4::jsonb)`,
+          [wsA.biz, wsA.bank1, wsA.custMH, JSON.stringify([{ invoice_id: invDraftId, amount_paise: 300000 }])]
+        )
+      ).rejects.toThrow(/exceeds remaining invoice amount due/i);
+      await client.query('ROLLBACK TO SAVEPOINT sp_pay_fail');
+      expect((await client.query<{ c: string }>(`SELECT count(*) AS c FROM public.payments WHERE business_id = $1`, [wsA.biz])).rows[0]!.c).toBe(payCountBefore);
+
+      // 2) Valid ₹1,000 payment via atomic RPC -> due ₹1,710 + idempotent retry creates no duplicate
+      const pay1k = (await client.query<{ r: { id: string; advance_paise: number; already_recorded: boolean } }>(
+        `SELECT public.record_payment_with_allocations($1, 'in', $2, 'customer', $3, NULL, '2026-12-30', 'upi', 'REF-1K', 100000, 'Part', 'pk-1k', $4::jsonb) AS r`,
+        [wsA.biz, wsA.bank1, wsA.custMH, JSON.stringify([{ invoice_id: invDraftId, amount_paise: 100000 }])]
+      )).rows[0]!.r;
+      expect(pay1k.advance_paise).toBe(0);
+      expect(pay1k.already_recorded).toBe(false);
+      expect(Number((await client.query<{ d: string }>(`SELECT due_paise AS d FROM public.invoice_balances WHERE invoice_id = $1`, [invDraftId])).rows[0]!.d)).toBe(171000);
+
+      const pay1kRetry = (await client.query<{ r: { id: string; already_recorded: boolean } }>(
+        `SELECT public.record_payment_with_allocations($1, 'in', $2, 'customer', $3, NULL, '2026-12-30', 'upi', 'REF-1K', 100000, 'Part', 'pk-1k', $4::jsonb) AS r`,
+        [wsA.biz, wsA.bank1, wsA.custMH, JSON.stringify([{ invoice_id: invDraftId, amount_paise: 100000 }])]
+      )).rows[0]!.r;
+      expect(pay1kRetry.id).toBe(pay1k.id);
+      expect(pay1kRetry.already_recorded).toBe(true);
+
+      // 3) Multi-bill payment ₹5,000 covering ₹2,710 and ₹998 -> both Paid, advance ₹1,292
+      await client.query('RESET ROLE');
+      const inv2710 = (await client.query<{ id: string }>(
+        `INSERT INTO public.invoices (business_id, gst_registration_id, customer_id, platform_code, source, status, invoice_number, financial_year, invoice_date, place_of_supply_state_code, stock_location_id, total_paise)
+         VALUES ($1, $2, $3, 'direct', 'bikribill', 'final', 'BB/26-27/0201', '26-27', '2026-12-30', '27', $4, 271000) RETURNING id`,
+        [wsA.biz, wsA.gst, wsA.custMH, wsA.loc]
+      )).rows[0]!.id;
+      const inv998 = (await client.query<{ id: string }>(
+        `INSERT INTO public.invoices (business_id, gst_registration_id, customer_id, platform_code, source, status, invoice_number, financial_year, invoice_date, place_of_supply_state_code, stock_location_id, total_paise)
+         VALUES ($1, $2, $3, 'direct', 'bikribill', 'final', 'BB/26-27/0202', '26-27', '2026-12-30', '27', $4, 99800) RETURNING id`,
+        [wsA.biz, wsA.gst, wsA.custMH, wsA.loc]
+      )).rows[0]!.id;
+      await asUser(client, ownerA);
+      const pay5k = (await client.query<{ r: { allocated_paise: number; advance_paise: number } }>(
+        `SELECT public.record_payment_with_allocations($1, 'in', $2, 'customer', $3, NULL, '2026-12-30', 'neft', 'REF-5K', 500000, 'Multi', 'pk-5k', $4::jsonb) AS r`,
+        [wsA.biz, wsA.bank1, wsA.custMH, JSON.stringify([{ invoice_id: inv2710, amount_paise: 271000 }, { invoice_id: inv998, amount_paise: 99800 }])]
+      )).rows[0]!.r;
+      expect(pay5k.allocated_paise).toBe(370800);
+      expect(pay5k.advance_paise).toBe(129200);
+
+      // 4) Refund workflow: credit note with settlement_mode = 'refund' does NOT auto-create a payout
+      const iiTumb = (await client.query<{ id: string }>(`SELECT id FROM public.invoice_items WHERE invoice_id = $1 AND variant_id = $2`, [invDraftId, wsA.vTumb])).rows[0]!.id;
+      const retId = (await client.query<{ id: string }>(
+        `SELECT public.create_direct_return($1, 'customer_return', '2026-12-30', $2::jsonb, 'Refundable return') AS id`,
+        [invDraftId, JSON.stringify([{ invoice_item_id: iiTumb, quantity: 1, condition: 'good' }])]
+      )).rows[0]!.id;
+      const cnRef = (await client.query<{ r: { id: string; total_paise: number } }>(
+        `SELECT public.issue_credit_note_from_return($1, '2026-12-30', 'refund', 'cn-ref-1') AS r`, [retId]
+      )).rows[0]!.r;
+      expect(cnRef.total_paise).toBe(58900);
+
+      const rfState0 = (await client.query<{ refunded_paise: string; refundable_paise: string; refund_status: string }>(
+        `SELECT refunded_paise, refundable_paise, refund_status FROM public.credit_note_refund_balances WHERE credit_note_id = $1`, [cnRef.id]
+      )).rows[0]!;
+      expect(Number(rfState0.refunded_paise)).toBe(0);
+      expect(Number(rfState0.refundable_paise)).toBe(58900);
+      expect(rfState0.refund_status).toBe('none');
+
+      // Partial refund ₹200 -> bank drops ₹200, refundable ₹389
+      const balBeforeRf = Number((await client.query<{ b: string }>(`SELECT balance_paise AS b FROM public.account_balances WHERE account_id = $1`, [wsA.bank1])).rows[0]!.b);
+      const rfPart = (await client.query<{ r: { refunded_paise: number; refundable_paise: number; refund_status: string } }>(
+        `SELECT public.record_credit_note_refund($1, $2, '2026-12-30', 'upi', 20000, 'UTR-1', 'Part refund', 'rf-k1') AS r`,
+        [cnRef.id, wsA.bank1]
+      )).rows[0]!.r;
+      expect(rfPart.refunded_paise).toBe(20000);
+      expect(rfPart.refundable_paise).toBe(38900);
+      expect(rfPart.refund_status).toBe('partial');
+      expect(Number((await client.query<{ b: string }>(`SELECT balance_paise AS b FROM public.account_balances WHERE account_id = $1`, [wsA.bank1])).rows[0]!.b)).toBe(balBeforeRf - 20000);
+
+      // Duplicate idempotency key does NOT refund again
+      const rfDup = (await client.query<{ r: { refunded_paise: number; already_recorded: boolean } }>(
+        `SELECT public.record_credit_note_refund($1, $2, '2026-12-30', 'upi', 20000, 'UTR-1', 'Dup', 'rf-k1') AS r`,
+        [cnRef.id, wsA.bank1]
+      )).rows[0]!.r;
+      expect(rfDup.already_recorded).toBe(true);
+      expect(rfDup.refunded_paise).toBe(20000);
+
+      // Over-refund ₹400 (> ₹389 remaining) rejected
+      await client.query('SAVEPOINT sp_rf_over');
+      await expect(
+        client.query(`SELECT public.record_credit_note_refund($1, $2, '2026-12-30', 'upi', 40000, 'UTR-OVER', 'Over', 'rf-over')`, [cnRef.id, wsA.bank1])
+      ).rejects.toThrow(/exceeds remaining refundable/i);
+      await client.query('ROLLBACK TO SAVEPOINT sp_rf_over');
+
+      // Cross-business & Staff refund attempts blocked
+      await client.query('RESET ROLE');
+      await asUser(client, ownerB);
+      await client.query('SAVEPOINT sp_rf_xbiz');
+      await expect(
+        client.query(`SELECT public.record_credit_note_refund($1, $2, '2026-12-30', 'upi', 10000, 'X', 'Steal', 'rf-xbiz')`, [cnRef.id, wsB.bank1])
+      ).rejects.toThrow(/Only owners|permission|not found/i);
+      await client.query('ROLLBACK TO SAVEPOINT sp_rf_xbiz');
+
+      await client.query('RESET ROLE');
+      await asUser(client, staffA);
+      await client.query('SAVEPOINT sp_rf_staff');
+      await expect(
+        client.query(`SELECT public.record_credit_note_refund($1, $2, '2026-12-30', 'upi', 10000, 'S', 'Staff', 'rf-staff')`, [cnRef.id, wsA.bank1])
+      ).rejects.toThrow(/permission|Only owners/i);
+      await client.query('ROLLBACK TO SAVEPOINT sp_rf_staff');
+
+      // Complete remaining refund ₹389 -> status refunded, refundable 0, invoice due adjusted accurately
+      // invDraftId: 2710 - 1000 paid - 589 credited + 589 refunded = ₹1,710 due!
+      await client.query('RESET ROLE');
+      await asUser(client, ownerA);
+      const rfFull = (await client.query<{ r: { refunded_paise: number; refundable_paise: number; refund_status: string } }>(
+        `SELECT public.record_credit_note_refund($1, $2, '2026-12-30', 'upi', 38900, 'UTR-2', 'Final refund', 'rf-k2') AS r`,
+        [cnRef.id, wsA.bank1]
+      )).rows[0]!.r;
+      expect(rfFull.refunded_paise).toBe(58900);
+      expect(rfFull.refundable_paise).toBe(0);
+      expect(rfFull.refund_status).toBe('refunded');
+      expect(Number((await client.query<{ d: string }>(`SELECT due_paise AS d FROM public.invoice_balances WHERE invoice_id = $1`, [invDraftId])).rows[0]!.d)).toBe(171000);
+
+      // 5) Atomic draft purchase edit with discount + rollback on invalid item + stock unchanged until finalise
+      const stkBeforePr = Number((await client.query<{ q: string }>(`SELECT sellable_qty AS q FROM public.stock_balances WHERE variant_id = $1`, [wsA.vTumb])).rows[0]!.q);
+      const prDraftId = (await client.query<{ id: string }>(
+        `SELECT public.save_draft_purchase_atomic($1, NULL, $2, 'SUP-DISC-1', '2026-12-30', $3, $4, 'yes', 'Draft', $5::jsonb) AS id`,
+        [wsA.biz, wsA.supMH, wsA.gst, wsA.loc, JSON.stringify([{ variant_id: wsA.vTumb, product_name: 'Steel Tumbler', hsn_code: '7323', unit: 'PCS', tax_rate_id: wsA.rate18, quantity: 5, unit_price_paise: 20000, price_includes_gst: false, discount_bps: 0 }])]
+      )).rows[0]!.id;
+
+      // Bad update (discount 150%) must roll back and keep qty 5 item intact
+      await client.query('SAVEPOINT sp_pr_bad');
+      await expect(
+        client.query(
+          `SELECT public.save_draft_purchase_atomic($1, $2, $3, 'SUP-DISC-1', '2026-12-30', $4, $5, 'yes', 'Bad', $6::jsonb)`,
+          [wsA.biz, prDraftId, wsA.supMH, wsA.gst, wsA.loc, JSON.stringify([{ variant_id: wsA.vTumb, product_name: 'Bad', hsn_code: '7323', unit: 'PCS', quantity: 10, unit_price_paise: 20000, price_includes_gst: false, discount_bps: 15000 }])]
+        )
+      ).rejects.toThrow(/between 0% and 100%/i);
+      await client.query('ROLLBACK TO SAVEPOINT sp_pr_bad');
+      expect(Number((await client.query<{ q: string }>(`SELECT quantity AS q FROM public.purchase_items WHERE purchase_id = $1`, [prDraftId])).rows[0]!.q)).toBe(5);
+
+      // Valid update: 10 @ ₹200 with 10% discount -> still NO stock change yet!
+      await client.query(
+        `SELECT public.save_draft_purchase_atomic($1, $2, $3, 'SUP-DISC-1', '2026-12-30', $4, $5, 'yes', 'Updated', $6::jsonb)`,
+        [wsA.biz, prDraftId, wsA.supMH, wsA.gst, wsA.loc, JSON.stringify([{ variant_id: wsA.vTumb, product_name: 'Steel Tumbler', hsn_code: '7323', unit: 'PCS', tax_rate_id: wsA.rate18, quantity: 10, unit_price_paise: 20000, price_includes_gst: false, discount_bps: 1000 }])]
+      );
+      expect(Number((await client.query<{ q: string }>(`SELECT sellable_qty AS q FROM public.stock_balances WHERE variant_id = $1`, [wsA.vTumb])).rows[0]!.q)).toBe(stkBeforePr);
+
+      // Finalise -> taxable ₹1,800, IGST ₹324, total ₹2,124, stock +10
+      const prFinDisc = (await client.query<{ r: { taxable_paise: number; igst_paise: number; total_paise: number } }>(
+        `SELECT public.finalise_purchase($1, 'rem-pr-disc') AS r`, [prDraftId]
+      )).rows[0]!.r;
+      expect(prFinDisc.taxable_paise).toBe(180000);
+      expect(prFinDisc.igst_paise).toBe(32400);
+      expect(prFinDisc.total_paise).toBe(212400);
+      expect(Number((await client.query<{ q: string }>(`SELECT sellable_qty AS q FROM public.stock_balances WHERE variant_id = $1`, [wsA.vTumb])).rows[0]!.q)).toBe(stkBeforePr + 10);
+
+      // 6) Transactional CSV product import: failed row rolls back entire batch (zero partial inserts!)
+      const prodCountBefore = (await client.query<{ c: string }>(`SELECT count(*) AS c FROM public.products WHERE business_id = $1`, [wsA.biz])).rows[0]!.c;
+      await client.query('SAVEPOINT sp_csv_fail');
+      await expect(
+        client.query(
+          `SELECT public.import_products_csv_atomic($1, $2::jsonb)`,
+          [
+            wsA.biz,
+            JSON.stringify([
+              { row_number: 2, name: 'Valid Item', sku: 'CSV-OK-1', hsn_code: '7323', unit: 'PCS', purchase_price_paise: 10000, selling_price_paise: 20000, low_stock_level: 2 },
+              { row_number: 3, name: 'Bad HSN Item', sku: 'CSV-BAD-1', hsn_code: '123', unit: 'PCS', purchase_price_paise: 10000, selling_price_paise: 20000, low_stock_level: 2 },
+            ]),
+          ]
+        )
+      ).rejects.toThrow(/HSN must be 4, 6 or 8 digits/i);
+      await client.query('ROLLBACK TO SAVEPOINT sp_csv_fail');
+      expect((await client.query<{ c: string }>(`SELECT count(*) AS c FROM public.products WHERE business_id = $1`, [wsA.biz])).rows[0]!.c).toBe(prodCountBefore);
+
+      // Valid CSV batch inserts new SKU and skips existing SKU without overwriting
+      const csvOk = (await client.query<{ r: { inserted: number; skipped: number } }>(
+        `SELECT public.import_products_csv_atomic($1, $2::jsonb) AS r`,
+        [
+          wsA.biz,
+          JSON.stringify([
+            { row_number: 2, name: 'Valid Item', sku: 'CSV-OK-1', hsn_code: '7323', unit: 'PCS', purchase_price_paise: 10000, selling_price_paise: 20000, low_stock_level: 2 },
+            { row_number: 3, name: 'Dup Existing', sku: `TUMB-RA`, hsn_code: '7323', unit: 'PCS', purchase_price_paise: 99999, selling_price_paise: 99999, low_stock_level: 0 },
+          ]),
+        ]
+      )).rows[0]!.r;
+      expect(csvOk.inserted).toBe(1);
+      expect(csvOk.skipped).toBe(1);
+      expect(Number((await client.query<{ p: string }>(`SELECT purchase_price_paise AS p FROM public.product_variants WHERE business_id = $1 AND sku = 'TUMB-RA'`, [wsA.biz])).rows[0]!.p)).toBe(20000);
+    } finally {
+      await client.query('ROLLBACK').catch(() => {});
+      await client.end().catch(() => {});
+    }
+  });
 });

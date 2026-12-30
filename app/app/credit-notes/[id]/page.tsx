@@ -20,11 +20,19 @@ export default async function CreditNoteDetailPage({ params }: { params: Promise
 
   if (!cn) notFound();
 
-  const { data: items } = await supabase
-    .from('credit_note_items')
-    .select('*')
-    .eq('credit_note_id', cn.id)
-    .eq('business_id', workspace.activeBusiness.id);
+  const [{ data: items }, { data: refundRow }] = await Promise.all([
+    supabase
+      .from('credit_note_items')
+      .select('*')
+      .eq('credit_note_id', cn.id)
+      .eq('business_id', workspace.activeBusiness.id),
+    supabase
+      .from('credit_note_refund_balances')
+      .select('refunded_paise, refundable_paise, refund_status')
+      .eq('credit_note_id', cn.id)
+      .eq('business_id', workspace.activeBusiness.id)
+      .maybeSingle(),
+  ]);
 
   const sellerSnap = (cn.seller_snapshot ?? {}) as Record<string, string | null | undefined>;
   const buyerSnap = (cn.buyer_snapshot ?? {}) as Record<string, string | null | undefined>;
@@ -102,6 +110,9 @@ export default async function CreditNoteDetailPage({ params }: { params: Promise
       creditNote={doc}
       priorFyWarning={cn.prior_fy_warning}
       settlementMode={cn.settlement_mode}
+      refundedPaise={refundRow?.refunded_paise ?? 0}
+      refundablePaise={refundRow?.refundable_paise ?? 0}
+      refundStatus={(refundRow?.refund_status ?? 'not_applicable') as 'none' | 'partial' | 'refunded' | 'not_applicable'}
       bank={{ accountName: sellerSnap.name ?? '', bankName: '—', accountNumber: '—', ifsc: '—', branch: '—' }}
     />
   );

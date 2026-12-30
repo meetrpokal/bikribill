@@ -70,7 +70,7 @@ test('13. Step 5 full lifecycle: purchase, stock, invoice, part payment, return,
   await page.getByRole('button', { name: /save product/i }).click();
   await expect(page.getByRole('status')).toContainText(/added/i, { timeout: 15_000 });
 
-  // Purchase 10 @ ₹200 -> Finalise (+10 stock)
+  // Purchase draft -> Edit (with discount %) -> stock unchanged -> Finalise (+10 stock)
   await page.goto('/app/purchases');
   await page.getByRole('button', { name: /new purchase bill/i }).click();
   await page.locator('select').first().selectOption({ label: supplierName });
@@ -78,8 +78,25 @@ test('13. Step 5 full lifecycle: purchase, stock, invoice, part payment, return,
   const prVarOpt = page.locator('select option', { hasText: sku }).first();
   const prVarVal = await prVarOpt.getAttribute('value');
   await page.locator('select', { hasText: 'Select variant' }).first().selectOption(prVarVal!);
+  await page.locator('input[type="number"][step="0.001"]').first().fill('5');
+  await page.getByRole('button', { name: /save draft/i }).click();
+  await expect(page.getByRole('status')).toContainText(/draft saved/i, { timeout: 15_000 });
+
+  // Reopen draft via Edit, change qty to 10 & discount to 5%, save draft, then finalise
+  const draftRow = page.locator('tr', { hasText: billNo }).first();
+  await draftRow.getByRole('button', { name: /^edit$/i }).click();
   await page.locator('input[type="number"][step="0.001"]').first().fill('10');
-  await page.getByRole('button', { name: /finalise purchase/i }).click();
+  await page.getByLabel(/discount percent item 1/i).fill('5');
+  await page.getByRole('button', { name: /update draft/i }).click();
+  await expect(page.getByRole('status')).toContainText(/draft updated/i, { timeout: 15_000 });
+
+  // Stock must still be 0 before finalising
+  await page.goto('/app/stock');
+  expect(await page.locator('tr', { hasText: sku }).count()).toBe(0);
+
+  // Finalise draft purchase (+10 stock)
+  await page.goto('/app/purchases');
+  await page.locator('tr', { hasText: billNo }).first().getByRole('button', { name: /finalise/i }).click();
   await expect(page.getByRole('status')).toContainText(/finalised/i, { timeout: 20_000 });
 
   // Check stock = 10
@@ -107,7 +124,10 @@ test('13. Step 5 full lifecycle: purchase, stock, invoice, part payment, return,
   await page.getByRole('button', { name: /save payment/i }).click();
   await expect(page.getByRole('status')).toContainText(/payment recorded/i, { timeout: 15_000 });
 
-  // Return 1 item -> Issue credit note
+  // Verify sidebar has Statements link
+  await expect(page.locator('nav[aria-label="Dashboard navigation"] a[href="/app/statements"]')).toBeVisible();
+
+  // Return 1 item -> Issue credit note in REFUND mode -> verify Refund pending -> Issue full refund -> Refunded
   await page.goto('/app/returns');
   const invOptVal = await page.locator('select option', { hasText: invNo }).first().getAttribute('value');
   expect(invOptVal).toBeTruthy();
@@ -116,9 +136,17 @@ test('13. Step 5 full lifecycle: purchase, stock, invoice, part payment, return,
   await page.getByRole('button', { name: /save return/i }).click();
   await expect(page.getByRole('status')).toContainText(/return saved/i, { timeout: 15_000 });
 
+  await page.locator('select', { hasText: 'Credit mode:' }).selectOption('refund');
   const retRow = page.locator('tr', { hasText: invNo }).first();
   await retRow.getByRole('button', { name: /issue credit note/i }).click();
   await expect(page.getByRole('status')).toContainText(/credit note/i, { timeout: 15_000 });
+
+  const cnRow = page.locator('tr', { hasText: invNo }).filter({ has: page.getByRole('button', { name: /issue refund/i }) }).first();
+  await expect(cnRow).toContainText(/refund pending/i);
+  await cnRow.getByRole('button', { name: /issue refund/i }).click();
+  await page.getByRole('button', { name: /record refund/i }).click();
+  await expect(page.getByRole('status')).toContainText(/full refund recorded/i, { timeout: 15_000 });
+  await expect(page.locator('tr', { hasText: invNo }).filter({ hasText: 'CN/' }).first()).toContainText(/refunded/i);
 
   // Dashboard loads real data and all Step 5 screens fit cleanly at 360px
   await page.setViewportSize({ width: 360, height: 800 });

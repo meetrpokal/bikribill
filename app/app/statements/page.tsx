@@ -18,7 +18,7 @@ export default async function StatementsPage() {
       supabase.from('credit_notes').select('customer_id, credit_note_date, credit_note_number, total_paise').eq('business_id', businessId).eq('status', 'final').not('customer_id', 'is', null),
       isStaff ? Promise.resolve({ data: [] }) : supabase.from('purchases').select('supplier_id, bill_date, bill_number, total_paise').eq('business_id', businessId).eq('status', 'final'),
       isStaff ? Promise.resolve({ data: [] }) : supabase.from('supplier_returns').select('supplier_id, return_date, total_paise').eq('business_id', businessId).eq('status', 'final'),
-      isStaff ? Promise.resolve({ data: [] }) : supabase.from('payments').select('direction, customer_id, supplier_id, payment_date, payment_mode, amount_paise').eq('business_id', businessId).eq('status', 'active'),
+      isStaff ? Promise.resolve({ data: [] }) : supabase.from('payments').select('direction, customer_id, supplier_id, credit_note_id, payment_date, payment_mode, amount_paise').eq('business_id', businessId).eq('status', 'active'),
     ]);
 
   const entries: StatementEntry[] = [
@@ -29,6 +29,9 @@ export default async function StatementsPage() {
     ...(payments ?? []).flatMap<StatementEntry>((p) => {
       if (p.direction === 'in' && p.customer_id) {
         return [{ partyType: 'customer' as const, partyId: p.customer_id, date: p.payment_date, label: `Payment (${p.payment_mode.toUpperCase()})`, debitPaise: 0, creditPaise: p.amount_paise }];
+      }
+      if (p.direction === 'out' && p.customer_id && p.credit_note_id) {
+        return [{ partyType: 'customer' as const, partyId: p.customer_id, date: p.payment_date, label: `Refund (${p.payment_mode.toUpperCase()})`, debitPaise: p.amount_paise, creditPaise: 0 }];
       }
       if (p.direction === 'out' && p.supplier_id) {
         return [{ partyType: 'supplier' as const, partyId: p.supplier_id, date: p.payment_date, label: `Payment (${p.payment_mode.toUpperCase()})`, debitPaise: p.amount_paise, creditPaise: 0 }];

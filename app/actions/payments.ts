@@ -75,7 +75,7 @@ export async function recordPaymentAction(payload: {
   allocations: Array<{ invoiceId?: string; purchaseId?: string; amountPaise: number }>;
 }): Promise<MoneyActionResult> {
   try {
-    const { businessId, userId } = await requireMoneyWriter();
+    const { businessId } = await requireMoneyWriter();
     if (!Number.isInteger(payload.amountPaise) || payload.amountPaise <= 0) {
       return { ok: false, error: 'Payment amount must be greater than zero.' };
     }
@@ -86,60 +86,101 @@ export async function recordPaymentAction(payload: {
     }
 
     const supabase = await createClient();
-    const { data: created, error } = await supabase
-      .from('payments')
-      .insert({
-        business_id: businessId,
-        bank_account_id: payload.bankAccountId || null,
-        direction: payload.direction,
-        party_type: payload.partyType,
-        customer_id: payload.customerId || null,
-        supplier_id: payload.supplierId || null,
-        payment_date: payload.paymentDate,
-        payment_mode: payload.paymentMode,
-        reference_no: payload.referenceNo?.trim() || null,
-        amount_paise: payload.amountPaise,
-        notes: payload.notes?.trim() || null,
-        status: 'active',
-        idempotency_key: payload.idempotencyKey || null,
-        created_by: userId,
-      })
-      .select('id')
-      .single();
+    const { data, error } = await supabase.rpc('record_payment_with_allocations', {
+      p_business_id: businessId,
+      p_direction: payload.direction,
+      p_bank_account_id: payload.bankAccountId,
+      p_party_type: payload.partyType,
+      p_customer_id: payload.customerId || undefined,
+      p_supplier_id: payload.supplierId || undefined,
+      p_payment_date: payload.paymentDate,
+      p_payment_mode: payload.paymentMode,
+      p_reference_no: payload.referenceNo?.trim() || undefined,
+      p_amount_paise: payload.amountPaise,
+      p_notes: payload.notes?.trim() || undefined,
+      p_idempotency_key: payload.idempotencyKey?.trim() || undefined,
+      p_allocations: cleanAllocs.map((a) => ({
+        invoice_id: a.invoiceId || null,
+        purchase_id: a.purchaseId || null,
+        amount_paise: a.amountPaise,
+      })),
+    });
 
-    if (error || !created) {
-      return { ok: false, error: error?.message || 'Could not record payment.' };
+    if (error) {
+      return { ok: false, error: error.message };
     }
 
-    if (cleanAllocs.length > 0) {
-      const { error: aErr } = await supabase.from('payment_allocations').insert(
-        cleanAllocs.map((a) => ({
-          business_id: businessId,
-          payment_id: created.id,
-          invoice_id: a.invoiceId || null,
-          purchase_id: a.purchaseId || null,
-          amount_paise: a.amountPaise,
-          created_by: userId,
-        }))
-      );
-      if (aErr) {
-        return { ok: false, error: aErr.message };
-      }
-    }
-
+    const res = (data ?? {}) as { advance_paise?: number; already_recorded?: boolean };
     revalidatePath('/app/payments');
     revalidatePath('/app/invoices');
     revalidatePath('/app/purchases');
+    revalidatePath('/app/statements');
     revalidatePath('/app');
     return {
       ok: true,
-      message:
-        totalAlloc < payload.amountPaise
+      message: res.already_recorded
+        ? 'Payment was already recorded.'
+        : (res.advance_paise ?? 0) > 0
           ? 'Payment recorded (remaining amount kept as advance).'
           : 'Payment recorded.',
     };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Could not save payment.' };
+  }
+}
+
+export async function recordCreditNoteRefundAction(payload: {
+  creditNoteId: string;
+  bankAccountId: string;
+  paymentDate: string;
+  paymentMode: 'cash' | 'upi' | 'neft' | 'rtgs' | 'imps' | 'card' | 'cheque' | 'other';
+  amountPaise: number;
+  referenceNo?: string;
+  notes?: string;
+  idempotencyKey?: string;
+}): Promise<MoneyActionResult> {
+  try {
+    await requireMoneyWriter();
+    if (!payload.creditNoteId) return { ok: false, error: 'Credit note is required.' };
+    if (!payload.bankAccountId) return { ok: false, error: 'Please select a payment account.' };
+    if (!payload.paymentDate || !/^\d{4}-\d{2}-\d{2}$/.test(payload.paymentDate)) {
+      return { ok: false, error: 'Please enter a valid refund date.' };
+    }
+    if (!Number.isInteger(payload.amountPaise) || payload.amountPaise <= 0) {
+      return { ok: false, error: 'Refund amount must be greater than zero.' };
+    }
+
+    const supabase = await createClient();
+    const { data, error } = await supabase.rpc('record_credit_note_refund', {
+      p_credit_note_id: payload.creditNoteId,
+      p_bank_account_id: payload.bankAccountId,
+      p_payment_date: payload.paymentDate,
+      p_payment_mode: payload.paymentMode,
+      p_amount_paise: payload.amountPaise,
+      p_reference_no: payload.referenceNo?.trim() || undefined,
+      p_notes: payload.notes?.trim() || undefined,
+      p_idempotency_key: payload.idempotencyKey?.trim() || undefined,
+    });
+
+    if (error) return { ok: false, error: error.message };
+
+    const res = (data ?? {}) as { refund_status?: string; already_recorded?: boolean };
+    revalidatePath('/app/returns');
+    revalidatePath('/app/payments');
+    revalidatePath('/app/invoices');
+    revalidatePath('/app/statements');
+    revalidatePath(`/app/credit-notes/${payload.creditNoteId}`);
+    revalidatePath('/app');
+    return {
+      ok: true,
+      message: res.already_recorded
+        ? 'Refund was already recorded.'
+        : res.refund_status === 'refunded'
+          ? 'Full refund recorded.'
+          : 'Partial refund recorded.',
+    };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'Could not record refund.' };
   }
 }
 

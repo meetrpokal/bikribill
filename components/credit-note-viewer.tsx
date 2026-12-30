@@ -6,6 +6,7 @@ import { ArrowLeft, Printer } from 'lucide-react';
 import { InvoiceDocument } from '@/components/invoice-document';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { formatINR } from '@/lib/money';
 import type { BankDetails, InvoiceRecord, PaperSize } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
@@ -19,14 +20,29 @@ export function CreditNoteViewer({
   creditNote,
   priorFyWarning,
   settlementMode,
+  refundedPaise = 0,
+  refundablePaise = 0,
+  refundStatus = 'not_applicable',
   bank,
 }: {
   creditNote: InvoiceRecord;
   priorFyWarning: boolean;
   settlementMode: string;
+  refundedPaise?: number;
+  refundablePaise?: number;
+  refundStatus?: 'none' | 'partial' | 'refunded' | 'not_applicable';
   bank: BankDetails;
 }) {
   const [paperSize, setPaperSize] = useState<'a4' | 'a5'>('a4');
+
+  const statusBadge =
+    settlementMode === 'refund'
+      ? refundStatus === 'refunded'
+        ? { variant: 'paid' as const, label: 'Refunded' }
+        : refundStatus === 'partial'
+          ? { variant: 'part_paid' as const, label: `Part refunded (${formatINR(refundedPaise)} / ${formatINR(creditNote.totals.grandTotalPaise)})` }
+          : { variant: 'unpaid' as const, label: `Refund pending (${formatINR(refundablePaise)})` }
+      : { variant: 'paid' as const, label: settlementMode.replace('_', ' ') };
 
   return (
     <div className="space-y-5">
@@ -39,7 +55,7 @@ export function CreditNoteViewer({
           </Link>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-foreground text-2xl font-bold tabular-nums">Credit Note {creditNote.invoiceNo}</h1>
-            <Badge variant="paid">{settlementMode.replace('_', ' ')}</Badge>
+            <Badge variant={statusBadge.variant}>{statusBadge.label}</Badge>
           </div>
           {priorFyWarning ? (
             <p className="text-status-part-paid text-sm">Check the credit note time limit with your CA.</p>
