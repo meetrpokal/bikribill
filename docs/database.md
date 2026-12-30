@@ -111,7 +111,7 @@ erDiagram
 
 ## Security Summary
 
-- **Row Level Security (RLS)** is enabled on all **42** base tables in `public`. All **5** derived views (`stock_balances`, `account_balances`, `invoice_balances`, `purchase_balances`, `credit_note_refund_balances`) use `security_invoker = true`.
+- **Row Level Security (RLS)** is enabled on all **43** base tables in `public`. All **5** derived views (`stock_balances`, `account_balances`, `invoice_balances`, `purchase_balances`, `credit_note_refund_balances`) use `security_invoker = true`.
 - **`anon` (logged-out visitors)**: zero access to all tables, views, RPCs, and storage (including shared lists).
 - **Private helper schema (`private`)**: houses `SECURITY DEFINER` helpers with fixed `search_path = ''` and minimal `EXECUTE` grants.
 - **Role access**:
@@ -154,5 +154,6 @@ All schema changes live in `supabase/migrations/`:
 8. `20261230000200_step5_purchases_payments_returns_cn.sql`
 9. `20261230000300_step5_remediation_atomic_rpcs.sql`
 10. `20261230000400_step6_meesho_marketplace_import.sql`
+11. `20261230000500_step8_data_requests.sql` (`public.data_requests` for owner data export & reviewed account deletion requests)
 
 > **Step 7 (GST Reports & Compliance)** adds **zero** new tables or migrations — all 9 GST reports are derived live from existing RLS-protected tables (see `docs/gst-reports.md`).

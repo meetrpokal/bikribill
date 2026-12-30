@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { SettingsClient } from '@/components/settings-client';
 import { requireActiveWorkspace, type MemberRole } from '@/lib/auth';
 import { COPY } from '@/lib/copy';
@@ -141,6 +142,18 @@ export default async function SettingsPage() {
         bankAccounts={canViewBank ? (bankRes.data ?? []) : []}
         canViewBank={canViewBank}
       />
+
+      {role === 'owner' || role === 'admin' ? (
+        <div className="border-border bg-card flex flex-col gap-2 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <p className="text-foreground text-sm font-semibold">Data Export &amp; Account Deletion</p>
+            <p className="text-muted-foreground text-xs">Download your full business JSON archive or submit a reviewed account deletion request.</p>
+          </div>
+          <Link href="/app/settings/data" className="text-brand text-sm font-medium whitespace-nowrap hover:underline">
+            Manage data →
+          </Link>
+        </div>
+      ) : null}
     </div>
   );
 }

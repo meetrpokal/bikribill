@@ -164,6 +164,13 @@ export default function HomePage() {
           <div className="space-y-1">
             <BrandLogo />
             <p className="text-muted-foreground text-xs">{COPY.home.footer.disclaimer}</p>
+            <div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 pt-1 text-xs">
+              <Link href="/privacy" className="hover:text-foreground">Privacy Policy</Link>
+              <Link href="/terms" className="hover:text-foreground">Terms</Link>
+              <Link href="/contact" className="hover:text-foreground">Contact</Link>
+              <Link href="/data-export" className="hover:text-foreground">Data Export</Link>
+              <Link href="/account-deletion" className="hover:text-foreground">Account Deletion</Link>
+            </div>
           </div>
           <p className="text-muted-foreground text-xs">{COPY.home.footer.copyright}</p>
         </div>

@@ -299,6 +299,26 @@ isOneToOne: false
       referencedColumns: ["code"]
     }
                   ]
+                },"data_requests": {
+                  Row: {
+                    "business_id": string,"confirmed_retention_notice": boolean,"created_at": string,"id": string,"reason": string | null,"request_type": string,"requested_by": string,"reviewed_at": string | null,"reviewed_by": string | null,"status": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "business_id": string,"confirmed_retention_notice"?: boolean,"created_at"?: string,"id"?: string,"reason"?: string | null,"request_type": string,"requested_by": string,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"status"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "business_id"?: string,"confirmed_retention_notice"?: boolean,"created_at"?: string,"id"?: string,"reason"?: string | null,"request_type"?: string,"requested_by"?: string,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"status"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "data_requests_business_id_fkey"
+      columns: ["business_id"]
+isOneToOne: false
+      referencedRelation: "businesses"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"expense_categories": {
                   Row: {
                     "business_id": string,"created_at": string,"created_by": string | null,"description": string | null,"id": string,"is_active": boolean,"name": string,"updated_at": string
